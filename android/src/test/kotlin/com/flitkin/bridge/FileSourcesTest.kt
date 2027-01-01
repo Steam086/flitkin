@@ -336,18 +336,25 @@ class FileSourcesTest {
         waitFor(docs.name)
     }
 
+    // The old breadcrumb stays visible while the parent directory is revalidated.
+    private val notesFolder = hasText("Notes") and hasClickAction() and isEnabled()
+
+    private fun waitForNotesFolder(): SemanticsNodeInteraction {
+        rule.waitUntil(notesFolder.description, 5000) { rule.onAllNodes(notesFolder).fetchSemanticsNodes().isNotEmpty() }
+        return rule.onNode(notesFolder)
+    }
+
     @Test fun backAndReentryReuseValidatedLocalDirectories() {
         browseNotes()
         val scans = docs.scans
         rule.onNodeWithContentDescription(tr(R.string.back)).performClick()
-        waitFor("Notes")
-        rule.onNodeWithText("Notes").performClick()
+        waitForNotesFolder().performClick()
         waitFor(docs.name)
         assertEquals(scans, docs.scans)
         rule.onNodeWithContentDescription(tr(R.string.back)).performClick()
-        waitFor("Notes")
+        val folder = waitForNotesFolder()
         docs.allowChild = false
-        rule.onNodeWithText("Notes").performClick()
+        folder.performClick()
         waitFor(tr(R.string.local_unavailable))
         rule.onNodeWithText(docs.name).assertDoesNotExist()
     }
@@ -405,8 +412,9 @@ class FileSourcesTest {
             assertEquals(bounds, path.fetchSemanticsNode().boundsInRoot)
             assertTrue(heading.sameAs(image(bounds)))
             rule.onNodeWithText("Notes").assertIsDisplayed()
+            rule.onNode(notesFolder).assertDoesNotExist()
         } finally { release.countDown() }
-        rule.waitUntil(5000) { rule.onAllNodes(hasText("Notes") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+        waitForNotesFolder().assertIsDisplayed()
     }
 
     @Test fun resumingLocalFolderReusesOnlyUnchangedValidatedThumbnails() {
