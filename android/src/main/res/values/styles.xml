@@ -1,0 +1,19 @@
+<resources>
+    <style name="FlitKin" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#1F2328</item>
+        <item name="android:windowBackground">#F2F2F0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+    <style name="QuickSend" parent="FlitKin">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+    <style name="QuickSend.Notification">
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+</resources>

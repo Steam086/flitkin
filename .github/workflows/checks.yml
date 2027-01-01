@@ -1,0 +1,313 @@
+name: Checks
+on:
+  push:
+    tags-ignore: ['desktop-v*', 'android-v*']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Only supersede earlier automatic checks on the same PR.
+  group: checks-${{ github.event_name == 'pull_request' && github.run_attempt == '1' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  documentation:
+    runs-on: ubuntu-24.04
+    outputs:
+      scope: ${{ steps.changes.outputs.scope || 'full' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: changes
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/ci_scope.py
+      - run: python3 scripts/check-source.py
+      - run: python3 scripts/check-docs.py
+      - run: python3 -B -m unittest discover -s scripts/tests
+      - run: ./desktop/tests/install-cli.sh
+      - run: ./desktop/tests/linux-install.sh
+
+  desktop:
+    needs: documentation
+    if: &run-desktop needs.documentation.outputs.scope != 'docs' && needs.documentation.outputs.scope != 'android'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux, os: ubuntu-24.04 }
+          - { platform: windows, os: windows-2025 }
+          - { platform: macos, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - &desktop-checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: desktop/go.mod
+          # Keep cross-compiled objects separate from the Android interop cache.
+          cache-dependency-path: |
+            desktop/go.sum
+            desktop/build.sh
+      - run: cd desktop && go vet ./... && go test ./...
+      - if: runner.os == 'macOS'
+        run: |
+          ./build.sh darwin
+          python3 scripts/macos/test-install.py
+          ./build.sh universal
+        env:
+          FLITKIN_MAC_SIGN_IDENTITY: '-'
+      - if: runner.os == 'Linux'
+        run: |
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          ./build.sh linux
+          ./build.sh linux-headless
+          python3 docker/smoke.py
+      - if: runner.os == 'Windows'
+        run: ./build.sh windows
+      - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/release.py package ${{ matrix.platform }}
+      - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/release.py smoke ${{ matrix.platform }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-${{ matrix.platform }}
+          path: packages/FlitKin-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  macos-race:
+    needs: documentation
+    if: *run-desktop
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - *desktop-checkout
+      - &race-go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: desktop/go.mod
+          # Keep race-instrumented objects separate from the packaging job's cache.
+          cache-dependency-path: |
+            desktop/go.mod
+            desktop/go.sum
+      - run: go test -race ./cmd/... ./internal/core ./internal/files ./internal/ipc ./internal/diag ./internal/stream ./internal/share
+        working-directory: desktop
+
+  linux-integration:
+    needs: documentation
+    if: *run-desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - *desktop-checkout
+      - *race-go
+      - run: |
+          sudo apt-get -o Acquire::Languages=none update
+          sudo apt-get install -y --no-install-recommends ffmpeg bubblewrap dbus-daemon apparmor-profiles
+          # Allow only the packaged sandbox launcher to set up its private namespaces.
+          if grep -qsx 1 /proc/sys/kernel/apparmor_restrict_unprivileged_userns; then
+            sudo apparmor_parser --replace /usr/share/apparmor/extra-profiles/bwrap-userns-restrict
+          fi
+          command -v dbus-daemon
+      - run: FLITKIN_TEST_LINUX_VIDEO=1 go test -count=1 -v -run '^TestThumbnailLinux' ./internal/core
+        working-directory: desktop
+      - run: |
+          go test -race -count=1 ./internal/beacon ./internal/cli ./internal/files ./internal/core ./internal/tray ./internal/ipc ./internal/stream
+          go test -race -count=1 -run '^Test(LinuxBeaconFallbackPreservesPairDialog|CloseWindowInterruptsSnapshot|TailscaleDiscoverableToggleNoFlickerStaleSnapshotAndRollback|ClipSyncOptimisticFrames)$' ./internal/gui
+        working-directory: desktop
+
+  secondary:
+    needs: documentation
+    if: *run-desktop
+    strategy: &secondary-targets
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux, os: ubuntu-24.04-arm }
+          - { platform: windows, os: windows-11-arm }
+          - { platform: macos, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - *desktop-checkout
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - run: go vet ./...
+        working-directory: desktop
+      - run: go test ./...
+        working-directory: desktop
+
+  secondary-smoke:
+    needs: [documentation, desktop]
+    if: *run-desktop
+    strategy: *secondary-targets
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - *desktop-checkout
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: desktop/go.mod
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-${{ matrix.platform }}
+          path: packages
+      - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/release.py smoke ${{ matrix.platform }}
+      - if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist
+          cp packages/FlitKin-*-linux-headless-arm64.tar.gz dist/flitkin-headless-linux-arm64.tar.gz
+          python3 docker/smoke.py
+
+  android:
+    needs: documentation
+    if: &run-android needs.documentation.outputs.scope != 'docs' && needs.documentation.outputs.scope != 'desktop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - &android-checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &android-java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - &android-gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - &android-sdk
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
+      # Keep R8 outputs out of the shared Gradle build cache, including on PRs.
+      - run: cd android && ./gradlew --no-build-cache "-PflitkinRevision=${GITHUB_SHA:0:12}" assembleRelease
+      - run: ./android/tests/local-signing.sh
+      - run: python3 scripts/release.py check-apk android/build/outputs/apk/release/FlitKin-release-unsigned.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-android-unsigned
+          path: android/build/outputs/apk/release/FlitKin-release-unsigned.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Install age for Android release tags
+        if: &android-mapping github.ref_type == 'tag' && startsWith(github.ref_name, 'android-v')
+        run: sudo apt-get update && sudo apt-get install -y age
+      - name: Encrypt the R8 mapping from this APK build
+        if: *android-mapping
+        shell: bash
+        env:
+          RECIPIENT: ${{ vars.ANDROID_MAPPING_RECIPIENT }}
+        run: |
+          if [[ ! $RECIPIENT =~ ^age1[a-z0-9]+$ ]]; then
+            echo 'Set ANDROID_MAPPING_RECIPIENT to a single age public key.' >&2
+            exit 1
+          fi
+          mapping=android/build/outputs/mapping/release/mapping.txt
+          test -s "$mapping"
+          gzip -nc "$mapping" | age -r "$RECIPIENT" -o "$RUNNER_TEMP/mapping.txt.gz.age"
+      - if: *android-mapping
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-android-mapping-encrypted
+          path: ${{ runner.temp }}/mapping.txt.gz.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  android-tests:
+    needs: documentation
+    if: *run-android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - *android-checkout
+      - *android-java
+      - *android-gradle
+      - *android-sdk
+      - run: cd android && ./gradlew --build-cache testDebugUnitTest --rerun
+
+  android-lint:
+    needs: documentation
+    if: *run-android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - *android-checkout
+      - *android-java
+      - *android-gradle
+      - *android-sdk
+      - run: cd android && ./gradlew --build-cache lintDebug
+
+  android-interop:
+    needs: documentation
+    if: needs.documentation.outputs.scope != 'docs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - *android-checkout
+      - *android-java
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - *android-gradle
+      - *android-sdk
+      # Resolve Robolectric's SDK before the Go tests start their connection deadlines.
+      - run: cd android && ./gradlew --build-cache testDebugUnitTest --tests '*TailRouteTest' --rerun
+      - name: Test discovery, pairing, folder access, playback and reverse connections
+        working-directory: desktop
+        env:
+          FLITKIN_INTEROP: '1'
+        run: |
+          go test -race -v -count=1 -timeout=400s -run '^TestInterop(Tail|AndroidTailPair|Playback|PhoneDiscovery|FolderAccess)$' ./internal/core
+          FLITKIN_INTEROP_NEARBY=1 go test -race -v -count=1 -timeout=130s -run '^TestInterop$' ./internal/core
+
+  required:
+    if: always()
+    needs: [documentation, desktop, macos-race, linux-integration, secondary, secondary-smoke,
+            android, android-tests, android-lint, android-interop]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify selected checks
+        shell: python3 {0}
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          import json
+          import os
+          import sys
+
+          jobs = json.loads(os.environ["JOBS"])
+          scope = jobs["documentation"].get("outputs", {}).get("scope", "full")
+          desktop = {"desktop", "macos-race", "linux-integration", "secondary", "secondary-smoke"}
+          android = {"android", "android-tests", "android-lint"}
+          missing = (desktop | android | {"android-interop"}) - jobs.keys()
+          if missing:
+              sys.exit(f"Missing check results: {sorted(missing)}")
+          optional = {
+              "docs": desktop | android | {"android-interop"},
+              "android": desktop,
+              "desktop": android,
+          }.get(scope, set())
+          for name, job in jobs.items():
+              result = job["result"]
+              print(f"{name}: {result}")
+              if result != "success" and not (result == "skipped" and name in optional):
+                  sys.exit(f"Required check {name} did not pass")

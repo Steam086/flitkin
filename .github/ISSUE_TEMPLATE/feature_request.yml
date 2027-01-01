@@ -1,0 +1,31 @@
+name: Feature request / 功能建议
+description: Propose a new capability or UX improvement / 提出新功能或交互改进建议
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case / 使用场景与痛点
+      description: Describe the workflow you want to improve and why current options are not enough. / 描述具体使用场景以及现有方案的不足。
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior / 建议方案
+      description: Describe the expected behavior and any permission, privacy, or compatibility considerations. / 描述期望的行为，以及可能涉及的权限边界、隐私或旧版兼容考虑。
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: platforms
+    attributes:
+      label: Affected platforms / 涉及平台
+      options:
+        - label: macOS
+        - label: Windows
+        - label: Linux desktop
+        - label: Linux headless / Docker
+        - label: Android
+        - label: CLI

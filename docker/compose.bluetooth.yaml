@@ -1,0 +1,12 @@
+services:
+  flitkin:
+    environment:
+      DBUS_SYSTEM_BUS_ADDRESS: unix:path=/run/flitkin-bluez/bus
+    volumes:
+      - type: bind
+        source: ${XDG_RUNTIME_DIR:?Set XDG_RUNTIME_DIR}/flitkin-bluez
+        target: /run/flitkin-bluez
+        read_only: true
+        bind:
+          create_host_path: false
+          selinux: Z

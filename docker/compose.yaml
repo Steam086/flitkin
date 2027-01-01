@@ -1,0 +1,22 @@
+name: flitkin
+services:
+  flitkin:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    hostname: flitkin
+    network_mode: host
+    user: "${FLITKIN_UID:-1000}:${FLITKIN_GID:-1000}"
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    volumes:
+      - type: bind
+        source: ${FLITKIN_HOME:-${HOME}/.local/share/flitkin-docker}
+        target: /home/flitkin
+        bind:
+          create_host_path: false
+          selinux: Z

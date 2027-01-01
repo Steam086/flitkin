@@ -1,0 +1,12 @@
+[Unit]
+Description=FlitKin user transfer service
+
+[Service]
+ExecStart=%h/.local/bin/flitkind
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

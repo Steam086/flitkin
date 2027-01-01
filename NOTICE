@@ -1,0 +1,32 @@
+FlitKin (互联桥)
+Copyright 2026–2027 FlitKin Contributors
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+Third-party software retains its own notices and license terms.
+
+Desktop
+  third_party/go-licenses.txt contains license and patent notices for the Go
+  runtime and modules listed in desktop/go.mod, including the HarfBuzz port.
+  Additional search notices ship in desktop/cmd/flitkind/search-licenses.txt
+  and can be displayed with flitkind --search-licenses.
+
+Android
+  third_party/android-runtime.txt lists the release runtime dependency graph
+  and declared licenses from Gradle metadata. This includes AndroidX, Kotlin,
+  ZXing and the JourneyApps integration.
+  The Kotlin scoring implementation in FzfScore.kt is adapted from fzf
+  v0.75.0. Its MIT license ships in android/src/main/assets/fzf-license.txt.
+
+Device icons
+  The Android robot is reproduced or modified from work created and shared by
+  Google and used according to terms described in the Creative Commons 3.0
+  Attribution License. https://creativecommons.org/licenses/by/3.0/
+  FlitKin uses a redrawn, monochrome robot head.
+  Source: https://developer.android.com/distribute/marketing-tools/brand-guidelines
+
+  The Linux device icon is a redrawing of Tux, created by Larry Ewing using GIMP.
+  Source: https://www.kernel.org/faq.html
+
+Build tooling
+  Gradle Wrapper files are provided by Gradle under Apache-2.0.
+  See LICENSE for the Apache License, Version 2.0.

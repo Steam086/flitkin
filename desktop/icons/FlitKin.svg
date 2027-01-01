@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">FlitKin</title>
+  <path id="background" fill="#D4F26A" d="
+    M320 0H704
+    C792 0 838 0 884 18
+    C940 40 984 84 1006 140
+    C1024 186 1024 232 1024 320V704
+    C1024 792 1024 838 1006 884
+    C984 940 940 984 884 1006
+    C838 1024 792 1024 704 1024H320
+    C232 1024 186 1024 140 1006
+    C84 984 40 940 18 884
+    C0 838 0 792 0 704V320
+    C0 232 0 186 18 140
+    C40 84 84 40 140 18
+    C186 0 232 0 320 0Z"/>
+  <g id="bridge" fill="none" stroke="#1A2000" stroke-width="64" stroke-linecap="round" stroke-linejoin="round">
+    <path id="arch" d="M224 682V610A288 288 0 0 1 800 610V682"/>
+    <path id="piers" d="M342 546V682M682 546V682"/>
+    <path id="link" d="M456 682H568"/>
+  </g>
+</svg>

@@ -1,0 +1,87 @@
+name: Bug report / 问题反馈
+description: Report a bug with sanitized environment details / 反馈问题（请先移除隐私信息）
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security & privacy notice / 安全与隐私提醒**
+        - **Security vulnerabilities**: Do **not** open a public issue. Use **Security → Report a vulnerability** (see `SECURITY.md` / `SECURITY.zh-CN.md`).
+        - **Private data**: Never paste raw diagnostic JSONL files, `flitkin diagnose` output, QR codes, pairing codes, IP addresses, device fingerprints, personal paths, clipboard data, keys, or signing files. Check screenshots before uploading.
+        - **Diagnostics**: Generate a filtered summary with `python3 scripts/diagnostic-summary.py <file>` and review it before pasting.
+
+  - type: input
+    id: desktop_env
+    attributes:
+      label: Desktop version and OS / 桌面版与系统
+      description: Leave blank if Android-only. / 仅 Android 问题可留空。
+      placeholder: e.g. FlitKin Desktop 6.3.0, macOS 15 arm64 / Windows 11 amd64 / Ubuntu 24.04 amd64 (headless)
+    validations:
+      required: false
+
+  - type: input
+    id: android_env
+    attributes:
+      label: Android version and device / Android 版本与设备
+      description: Leave blank if desktop-only. / 仅桌面端问题可留空。
+      placeholder: e.g. FlitKin Android 5.2.0 (91), Android 15, Pixel 9
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area / 涉及功能
+      options:
+        - Pairing / 配对与发现
+        - LAN transfer / 局域网传输
+        - Tailscale / 远程路由
+        - Bluetooth nearby or reconnect / 蓝牙发现与重连
+        - Shared folders or remote files / 共享目录与远程文件
+        - Photo preview or video playback / 图片预览与视频播放
+        - Clipboard sync / 剪贴板同步
+        - Browser Quick Share / 浏览器临时分享
+        - CLI or Docker / 命令行与 Docker
+        - Install or upgrade / 安装与升级
+        - Other / 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened vs. expected / 实际结果与预期
+      description: Explain what you expected and what actually happened. / 说明预期行为和实际结果。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: Use fictional file names and device names. / 请使用虚构的文件名和设备名。
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized diagnostic summary (optional) / 脱敏诊断摘要（可选）
+      description: Paste only the reviewed output of `python3 scripts/diagnostic-summary.py <file>` or sanitized error codes. / 仅粘贴核对后的诊断摘要或错误码，切勿粘贴原始 JSONL 或终端完整输出。
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy and security check / 隐私与安全核对
+      options:
+        - label: I removed raw diagnostic logs, pairing codes, QR images, addresses, fingerprints, personal paths, clipboard data, and keys (including in screenshots). / 我已移除原始日志、配对码、二维码、地址、指纹、个人路径、剪贴板内容和密钥（含截图）。
+          required: true
+        - label: This is not a security vulnerability (security issues must be reported privately). / 这不是安全漏洞（安全漏洞请通过私密通道报告）。
+          required: true

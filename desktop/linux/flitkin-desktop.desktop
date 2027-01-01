@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FlitKin
+Name[zh_CN]=FlitKin 互联桥
+Exec=flitkin-desktop
+Icon=flitkin-desktop
+StartupWMClass=flitkin-desktop
+Terminal=false
+Categories=Utility;

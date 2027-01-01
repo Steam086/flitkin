@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="1440" android:viewportHeight="1440">
+    <!-- Center the 1024-unit desktop artwork with a 48 dp span inside the safe zone. -->
+    <group android:translateX="208" android:translateY="208">
+        <path android:strokeColor="@color/bridge_ink" android:strokeWidth="64"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M224,682V610A288,288 0,0 1,800 610V682M342,546V682M682,546V682M456,682H568"/>
+    </group>
+</vector>

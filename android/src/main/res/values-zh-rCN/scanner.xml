@@ -1,0 +1,4 @@
+<resources>
+    <string name="zxing_app_name">@string/camera_unavailable</string>
+    <string name="zxing_msg_camera_framework_bug">@string/camera_busy</string>
+</resources>

@@ -1,0 +1,6 @@
+<resources>
+    <!-- Pinned shortcuts reference the original drawable by name. -->
+    <item type="drawable" name="bridge">@mipmap/ic_launcher</item>
+    <color name="bridge_green">#D4F26A</color>
+    <color name="bridge_ink">#1A2000</color>
+</resources>

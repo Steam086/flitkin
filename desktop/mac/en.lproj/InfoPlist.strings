@@ -1,0 +1,4 @@
+"NSDownloadsFolderUsageDescription" = "FlitKin saves incoming files in the FlitKin folder in Downloads.";
+"NSAppleEventsUsageDescription" = "When you choose Open Terminal, FlitKin asks Terminal to run the SSH command you previewed.";
+"NSBluetoothAlwaysUsageDescription" = "FlitKin uses Bluetooth to reconnect paired phones on the Devices page, on request, or while waiting to transfer files. During nearby discovery, FlitKin looks for computers and lets nearby devices read a temporary invitation and your local network address.";
+"NSLocalNetworkUsageDescription" = "FlitKin uses your local network to find devices, verify pairing, and send and receive files.";

@@ -1,0 +1,4 @@
+"NSDownloadsFolderUsageDescription" = "互联桥将收到的文件保存到「下载」中的 FlitKin 文件夹。";
+"NSAppleEventsUsageDescription" = "点击「打开终端」后，互联桥会让终端运行你刚预览的 SSH 命令。";
+"NSBluetoothAlwaysUsageDescription" = "打开设备页、请求重连或等待传输文件时，互联桥会用蓝牙帮助已配对的手机重连。开启附近发现时，互联桥会查找电脑，附近设备可读取临时邀请和本机的局域网地址。";
+"NSLocalNetworkUsageDescription" = "互联桥通过局域网发现设备、验证配对并收发文件。";

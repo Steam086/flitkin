@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIconFile</key><string>FlitKin.icns</string>
+    <key>CFBundleName</key><string>FlitKin</string>
+    <key>CFBundleExecutable</key><string>FlitKin</string>
+    <key>CFBundleIdentifier</key><string>com.flitkin.desktop</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>6.3.0</string>
+    <key>CFBundleVersion</key><string>6.3.0</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>FlitKin saves incoming files in the FlitKin folder in Downloads.</string>
+    <key>NSAppleEventsUsageDescription</key><string>When you choose Open Terminal, FlitKin asks Terminal to run the SSH command you previewed.</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>FlitKin uses Bluetooth to reconnect paired phones on the Devices page, on request, or while waiting to transfer files. During nearby discovery, FlitKin looks for computers and lets nearby devices read a temporary invitation and your local network address.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>FlitKin uses your local network to find devices, verify pairing, and send and receive files.</string>
+    <key>NSBonjourServices</key><array><string>_flitkin._tcp</string><string>_flitkin._udp</string><string>_flitkin-pair._tcp</string><string>_flitkin-oneshot._tcp</string></array>
+</dict>
+</plist>
