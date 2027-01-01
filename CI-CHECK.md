@@ -2,4 +2,4 @@
 
 This draft exercises the documentation check. Do not merge.
 
-[Contribution guide](CONTRIBUTING-intentionally-missing.md)
+[Contribution guide](CONTRIBUTING.md)
