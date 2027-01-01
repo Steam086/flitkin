@@ -401,6 +401,7 @@ func TestQuickShareModeLayout(t *testing.T) {
 						enc.Bounds.Y < web.Bounds.Y+web.Bounds.H && web.Bounds.Y < enc.Bounds.Y+enc.Bounds.H {
 						t.Fatalf("mode segments overlap: enc=%+v web=%+v", enc.Bounds, web.Bounds)
 					}
+					askEnc, hasAsk := v.AccessByRole(ui.RoleSwitch, i18n.Text("share.ask"))
 					dropEnc, ok := v.Find(i18n.Text("share.drop"))
 					if !ok {
 						t.Fatalf("missing drop prompt: %v", v.Texts())
@@ -430,6 +431,9 @@ func TestQuickShareModeLayout(t *testing.T) {
 					dropWeb, ok := v.Find(i18n.Text("share.drop"))
 					if !ok || dropWeb.Y+dropWeb.H > 560.5 {
 						t.Fatalf("web drop prompt clipped: %+v", dropWeb)
+					}
+					if width >= windowWidth && (!hasAsk || askEnc.Bounds.Y != ask.Bounds.Y || askEnc.Bounds.H != ask.Bounds.H) {
+						t.Fatalf("approval row shifted vertically between modes: enc=%+v web=%+v", askEnc.Bounds, ask.Bounds)
 					}
 					if width >= windowWidth && dropWeb.Y != dropEnc.Y {
 						t.Fatalf("drop zone shifted vertically between modes: enc=%+v web=%+v", dropEnc, dropWeb)

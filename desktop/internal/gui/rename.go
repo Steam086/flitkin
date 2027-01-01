@@ -11,6 +11,7 @@ import (
 const (
 	appearanceOptionWidth = (dialogWidth - 2*spaceS) / 3.0
 	colorOptionGap        = 6
+	colorOptionPadding    = spaceXS
 	colorOptionWidth      = (dialogWidth - 3*colorOptionGap) / 4.0
 )
 
@@ -142,7 +143,7 @@ func (edit *renameDialog) colorPicker(c *ui.Context) {
 						fg := option.icon(t.Dark)
 						bg := option.container(t.Dark)
 						card := ui.RadioBase(c.Key("color-"+option.id), &edit.color, option.id).Label(i18n.Text(option.label)).
-							Size(colorOptionWidth, 38).PaddingX(6).Gap(5).Radius(10).
+							Size(colorOptionWidth, 38).PaddingX(colorOptionPadding).Gap(5).Radius(10).
 							Center().Background(bg)
 						targetBd := sf.borderSubtle
 						bdWidth := float32(1)

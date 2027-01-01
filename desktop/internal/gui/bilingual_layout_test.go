@@ -148,8 +148,8 @@ func TestBilingualAppearanceDialog(t *testing.T) {
 					ui.NewTester(func(c *ui.Context) {
 						textW = labelWidth(c, label, captionSize, semiBold)
 					}, 200, 40)
-					// Card width minus horizontal padding (2*6), swatch dot (9), and gap (5).
-					if avail := a.Bounds.W - 2*6 - 9 - 5; textW > avail {
+					// Reserve the swatch and its gap even for the selected weight.
+					if avail := a.Bounds.W - 2*colorOptionPadding - 9 - 5; textW > avail {
 						t.Fatalf("color label %s (%q) overflows card: textW=%.1f avail=%.1f", pal.label, label, textW, avail)
 					}
 				}

@@ -543,6 +543,12 @@ func (s *panel) shareOptionsCard(c *ui.Context, wideCards bool) {
 	})
 }
 
+// Keep fallback fonts from moving the drop zone when switching modes.
+const (
+	shareTitleLine  = 18
+	shareDetailLine = 16
+)
+
 func shareOptionRow(c *ui.Context, key, title, detail string, value *bool, disabled, dimDisabled, compact bool) ui.Element {
 	t := c.Theme()
 	padY := float32(10)
@@ -557,8 +563,8 @@ func shareOptionRow(c *ui.Context, key, title, detail string, value *bool, disab
 	}
 	sw.Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, title).SingleLine().FontSize(bodySize).FontWeight(500).TextColor(t.Text)
-			ui.Text(c, detail).FontSize(captionSize).TextColor(t.TextMuted).MaxLines(2)
+			ui.Text(c, title).SingleLine().FontSize(bodySize).FixedLineHeight(shareTitleLine).FontWeight(500).TextColor(t.Text)
+			ui.Text(c, detail).FontSize(captionSize).FixedLineHeight(shareDetailLine).TextColor(t.TextMuted).MaxLines(2)
 		})
 		switchTrack(c, *value)
 	})
@@ -609,8 +615,8 @@ func shareEncryptedNotice(c *ui.Context, compact bool) {
 		Background(shareCardSurface(t)).Border(1, sf.borderSubtle).Children(func() {
 		ui.Icon(c, trustedIcon).Size(toolIconSize, toolIconSize).AlignSelf(ui.Start).MarginTop(2).Shrink(0).TextColor(t.Success)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, i18n.Text("oneshot.encryptedLead")).FontSize(bodySize).FontWeight(semiBold).TextColor(t.Success)
-			ui.Text(c, i18n.Text("oneshot.encryptedDesc")).TextColor(t.TextMuted).FontSize(captionSize)
+			ui.Text(c, i18n.Text("oneshot.encryptedLead")).FontSize(bodySize).FixedLineHeight(shareTitleLine).FontWeight(semiBold).TextColor(t.Success)
+			ui.Text(c, i18n.Text("oneshot.encryptedDesc")).TextColor(t.TextMuted).FontSize(captionSize).FixedLineHeight(shareDetailLine)
 		})
 	})
 }
@@ -621,8 +627,8 @@ func shareWarning(c *ui.Context) {
 		Background(tint(t, t.Warning)).Border(1, t.Warning.Alpha(.24)).Children(func() {
 		ui.Icon(c, warningIcon).Size(toolIconSize, toolIconSize).AlignSelf(ui.Start).MarginTop(2).Shrink(0).TextColor(t.Warning)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, i18n.Text("share.plain")).FontSize(bodySize).FontWeight(semiBold).TextColor(t.Warning)
-			ui.Text(c, i18n.Text("share.warning")).TextColor(t.Text.Mix(t.TextMuted, .45)).FontSize(captionSize)
+			ui.Text(c, i18n.Text("share.plain")).FontSize(bodySize).FixedLineHeight(shareTitleLine).FontWeight(semiBold).TextColor(t.Warning)
+			ui.Text(c, i18n.Text("share.warning")).TextColor(t.Text.Mix(t.TextMuted, .45)).FontSize(captionSize).FixedLineHeight(shareDetailLine)
 		})
 	})
 }

@@ -117,7 +117,7 @@ func (s *panel) noticeIntroView(c *ui.Context) {
 
 func (s *panel) inboxRowHeight(c *ui.Context) float32 {
 	if w, _ := c.Size(); s.appearance.open && w >= settingsWidth+2*spaceM {
-		return 60
+		return 2 * compactHeight
 	}
 	return 0
 }

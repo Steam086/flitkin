@@ -196,10 +196,13 @@ func TestMultiSendDraftFlow(t *testing.T) {
 				t.Fatal("missing uncertain receipt warning", v.Texts())
 			}
 			must(t, v.Click(i18n.Text("action.cancel")))
+			// A dismissed button may leave the pointer over a recipient tooltip.
+			v.Move(0, 0)
 			v.Advance(time.Second)
 			checkSibling()
 			must(t, v.Click(retry))
 			must(t, v.Click(i18n.Text("queue.continue")))
+			v.Move(0, 0)
 			for tasks.flushOne() {
 				v.Frame()
 			}
