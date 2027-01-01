@@ -10,11 +10,11 @@ require (
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/junegunn/fzf v0.75.0
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
-	golang.org/x/image v0.46.0
+	golang.org/x/image v0.49.0
 	golang.org/x/net v0.59.0
-	golang.org/x/sys v0.48.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.46.0
-	golang.org/x/text v0.43.0
+	golang.org/x/text v0.45.0
 )
 
 require (
