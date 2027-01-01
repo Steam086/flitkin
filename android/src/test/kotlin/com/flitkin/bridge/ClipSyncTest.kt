@@ -776,7 +776,11 @@ class ClipGrantTest {
         Computers.remove(app, pin)
     }
 
-    @Test fun unlockEvictsStaleTailClipLinkAndReconnectsImmediatelyWithoutWaiting30s() {
+    @Test fun unlockEvictsStaleTailClipLinkAndReconnectsImmediatelyWithoutWaiting30s() = staleLink(false)
+
+    @Test fun lateInitialMissCannotAnswerTheUnlockProbe() = staleLink(true)
+
+    private fun staleLink(lateMiss: Boolean) {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val power = shadowOf(app.getSystemService(PowerManager::class.java))
         power.turnScreenOn(true)
@@ -790,7 +794,6 @@ class ClipGrantTest {
         val secondConnected = CountDownLatch(1)
         val firstHandshake = CountDownLatch(1)
         val firstSleepState = CountDownLatch(1)
-        val secondState = CountDownLatch(1)
         val owner = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         ServerSocket(0, 4, loopback).use { server ->
@@ -801,16 +804,21 @@ class ClipGrantTest {
                     val out = DataOutputStream(first.outputStream)
                     assertEquals(ClipWire.STATE, ClipWire.read(input, input.read()).op)
                     ClipFrame(ClipWire.STATE, ClipWire.TEXT or ClipWire.ACTIVE, epoch = 9L).write(out)
-                    // Consume initial reconnect PROBE (id = 0) and reply MISS.
                     val initialProbe = ClipWire.read(input, input.read())
                     assertEquals(ClipWire.PROBE, initialProbe.op)
-                    ClipFrame(ClipWire.MISS, id = initialProbe.id).write(out)
+                    assertEquals(0L, initialProbe.id)
+                    val miss = ClipFrame(ClipWire.MISS, id = initialProbe.id)
+                    if (!lateMiss) miss.write(out)
                     firstHandshake.countDown()
-                    // Consume sleep STATE(ACTIVE=0), then go completely silent on unlock STATE+PROBE.
                     val sleepFrame = ClipWire.read(input, input.read())
                     assertEquals(ClipWire.STATE, sleepFrame.op)
                     assertEquals(0, sleepFrame.type and ClipWire.ACTIVE)
                     firstSleepState.countDown()
+                    assertEquals(ClipWire.STATE, ClipWire.read(input, input.read()).op)
+                    val wakeProbe = ClipWire.read(input, input.read())
+                    assertEquals(ClipWire.PROBE, wakeProbe.op)
+                    assertNotEquals(initialProbe.id, wakeProbe.id)
+                    if (lateMiss) miss.write(out)
                     // Read until Android evicts and closes the stale connection.
                     while (runCatching { input.read() }.getOrDefault(-1) >= 0) {}
                 }
@@ -820,7 +828,6 @@ class ClipGrantTest {
                     val out = DataOutputStream(second.outputStream)
                     assertEquals(ClipWire.STATE, ClipWire.read(input, input.read()).op)
                     ClipFrame(ClipWire.STATE, ClipWire.TEXT or ClipWire.ACTIVE, epoch = 9L).write(out)
-                    secondState.countDown()
                     secondConnected.countDown()
                     while (runCatching { input.read() }.getOrDefault(-1) >= 0) {}
                 }
@@ -856,7 +863,6 @@ class ClipGrantTest {
                 app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
                 shadowOf(Looper.getMainLooper()).idle()
                 assertTrue("stale clip link did not reconnect promptly", secondConnected.await(2, TimeUnit.SECONDS))
-                assertTrue(secondState.await(2, TimeUnit.SECONDS))
                 val elapsedMs = (System.nanoTime() - unlockAt) / 1_000_000L
                 assertTrue("reconnect took too long: ${elapsedMs}ms", elapsedMs < 2_000L)
                 assertEquals(2, dials.get())
