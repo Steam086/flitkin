@@ -94,8 +94,9 @@ class HistorySendTest {
         waitFor(received.name)
     }
 
-    private fun waitFor(text: String, description: Boolean = false) = rule.waitUntil(5000) {
-        rule.onAllNodes(if (description) hasContentDescription(text) else hasText(text)).fetchSemanticsNodes().isNotEmpty()
+    private fun waitFor(text: String, description: Boolean = false) {
+        val matcher = if (description) hasContentDescription(text) else hasText(text)
+        rule.waitUntil(matcher.description, 5000) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun localDownloadOpensAnUnaddressedDraftAlongsideSystemShare() {

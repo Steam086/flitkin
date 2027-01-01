@@ -37,6 +37,7 @@ android {
 // Conscrypt reads InetAddress reflectively on JDK 17.
 tasks.withType<Test>().configureEach {
     jvmArgs("--add-opens=java.base/java.net=ALL-UNNAMED")
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
 }
 
 dependencies {
