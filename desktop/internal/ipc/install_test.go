@@ -58,6 +58,34 @@ func installFixture(t *testing.T, s installService, managed bool) (*Listener, *C
 	return l, cl
 }
 
+func TestSnapshotWaitsForIdleGateRelease(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server, client := net.Pipe()
+		defer server.Close()
+		defer client.Close()
+		c := connection{Conn: client, decoder: json.NewDecoder(client)}
+		done := make(chan error, 1)
+		go func() {
+			_, err := c.read()
+			done <- err
+		}()
+		state := idleSnapshot()
+		if err := write(server, response{State: &state}, nil); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		select {
+		case err := <-done:
+			t.Fatal("snapshot returned while the server still held the session", err)
+		default:
+		}
+		server.Close()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 func TestInstallHandoff(t *testing.T) {
 	for _, busy := range []bool{true, false} {
 		l, cl := installFixture(t, installService{busy: busy}, true)

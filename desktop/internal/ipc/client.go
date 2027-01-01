@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"sync"
 	"time"
@@ -43,6 +44,11 @@ func (c *connection) read() (response, error) {
 			r.ErrorCode = "REQUEST_FAILED"
 		}
 		err = api.Fail(r.ErrorCode, r.Error)
+	}
+	if err == nil && r.State != nil {
+		// The server releases the snapshot session before closing. A restart or
+		// update issued as soon as the JSON arrives can otherwise see BUSY.
+		_, err = io.Copy(io.Discard, c.Conn)
 	}
 	if c.request.Trace() != 0 {
 		c.request.FinishDetail(err, "", c.detail)
