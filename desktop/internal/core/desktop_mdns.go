@@ -62,8 +62,10 @@ func (e *Engine) observeLAN(id string) {
 	}
 	e.lanGeneration++
 	e.lanID = id
-	e.lanSince = time.Now()
-	e.recoverLAN(e.lanSince, e.lanGeneration > 1)
+	for _, c := range e.phones {
+		c.bleLANFailedAt = time.Time{}
+	}
+	e.recoverLAN(time.Now(), e.lanGeneration > 1)
 }
 
 func (e *Engine) advertiseLAN() {
