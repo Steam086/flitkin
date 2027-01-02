@@ -410,6 +410,7 @@
     <string name="no_folder_sizes">Folder sizes aren’t calculated. Folders appear last.</string>
     <string name="grid_view">Grid</string>
 
+    <string name="folder_actions">Folder actions</string>
     <string name="parent_folder">Up one folder</string>
     <string name="enter_folder">Open folder</string>
     <string name="select_item">Select</string>

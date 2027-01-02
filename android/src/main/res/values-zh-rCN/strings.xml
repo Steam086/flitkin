@@ -402,6 +402,7 @@
     <string name="no_folder_sizes">不统计文件夹大小，文件夹排在最后。</string>
     <string name="grid_view">图标</string>
 
+    <string name="folder_actions">文件夹操作</string>
     <string name="parent_folder">上级文件夹</string>
     <string name="enter_folder">进入文件夹</string>
     <string name="select_item">选择</string>

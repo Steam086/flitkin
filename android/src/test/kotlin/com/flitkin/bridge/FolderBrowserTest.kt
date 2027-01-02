@@ -164,7 +164,7 @@ class FolderBrowserTest {
     }
 
     @Test @Config(qualifiers = "en-rUS-w320dp-h640dp-mdpi", fontScale = 1.3f)
-    fun breadcrumbsKeepRowsStillAndRestoreEachAncestor() {
+    fun pathMenuKeepsRowsStillAndRestoresEachAncestor() {
         val dirs = listOf("A", "B", "C")
         rule.setContent {
             BridgeTheme {
@@ -185,7 +185,7 @@ class FolderBrowserTest {
             settle()
             assertEquals(top, items.fetchSemanticsNode().boundsInRoot.top)
         }
-        rule.onNodeWithText("C").assertIsDisplayed()
+        rule.onNodeWithText("C").assertIsDisplayed().performClick()
         rule.onNodeWithText("A").performScrollTo().assertHasClickAction().performClick()
         settle()
         assertEquals(top + 4, rule.onNodeWithText("B").fetchSemanticsNode().boundsInRoot.top)
@@ -369,6 +369,49 @@ class FolderBrowserTest {
         assertEquals(all.distinct(), all)
     }
 
+    @Test @Config(qualifiers = "zh-rCN-w360dp-h740dp-mdpi", fontScale = 1f)
+    fun writableHeaderPreservesTheReadOnlyGridAndShowsSource() {
+        FolderDisplay(grid = true, thumbnails = false).save(app)
+        val laptop = Computer("desktop", "Studio-Notebook-2026")
+        var writable by mutableStateOf(false)
+        rule.setContent {
+            BridgeTheme {
+                val folder = if (writable) root.copy(access = FolderAccess.ADD) else root
+                FolderBrowser(laptop, true, folder, {}, readPage = { _, _ -> FolderPage("Tailscale", files) }) {}
+            }
+        }
+        settle()
+        val first = rule.onNodeWithText(names.first())
+        val before = first.fetchSemanticsNode().boundsInRoot
+        rule.onNodeWithContentDescription(tr(R.string.add)).assertDoesNotExist()
+        rule.runOnIdle { writable = true }
+        settle()
+        assertEquals(before, first.fetchSemanticsNode().boundsInRoot)
+        snapshot("add-toolbar")
+        for (label in listOf(laptop.name, tr(R.string.detail_pair, tr(R.string.allow_add), "Tailscale"))) {
+            val layout = mutableListOf<TextLayoutResult>()
+            rule.onNodeWithText(label, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+            assertFalse("$label: ${layout.single().size}", layout.single().isLineEllipsized(0))
+        }
+        rule.onNodeWithContentDescription(tr(R.string.parent_folder)).assertDoesNotExist()
+        rule.onNodeWithText(tr(R.string.upload_files)).assertDoesNotExist()
+        val add = rule.onNodeWithContentDescription(tr(R.string.add))
+        rule.onNodeWithContentDescription(tr(R.string.add), useUnmergedTree = true)
+            .assertWidthIsEqualTo(22.dp).assertHeightIsEqualTo(22.dp)
+        val target = add.fetchSemanticsNode().touchBoundsInRoot
+        assertTrue(target.width >= 48f && target.height >= 48f)
+        add.performClick()
+        rule.onNodeWithText(tr(R.string.upload_files)).assertIsDisplayed()
+        rule.onNodeWithText(tr(R.string.create_folder)).performClick()
+        rule.onNodeWithText(tr(R.string.folder_name)).assertIsDisplayed()
+        val create = rule.onNodeWithText(tr(R.string.create))
+        create.assertIsNotEnabled()
+        rule.onNode(hasSetTextAction()).performTextInput("Projects")
+        create.assertIsEnabled()
+        rule.onNodeWithText(tr(R.string.cancel)).performClick()
+        assertEquals(before, first.fetchSemanticsNode().boundsInRoot)
+    }
+
     @Test fun exitClosesTheWholeBrowserWhileBackAndSelectionKeepTheirOwnScope() {
         val child = files[0]
         val nested = files[1]
@@ -385,23 +428,24 @@ class FolderBrowserTest {
                 }) { open = false }
             }
         }
-        val exit = rule.onNodeWithContentDescription(tr(R.string.exit_shared_folder))
-        exit.assertDoesNotExist()
+        val menu = rule.onNodeWithContentDescription(tr(R.string.folder_actions))
+        menu.assertIsDisplayed()
         rule.onNodeWithText(child.name).performClick()
         rule.onNodeWithText(nested.name).performClick()
         settle()
         snapshot("nested-folder")
-        val bounds = exit.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val bounds = menu.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val view = rule.onNodeWithContentDescription(tr(R.string.view_sort)).fetchSemanticsNode().boundsInRoot
         assertFalse(bounds.overlaps(view))
         rule.onNodeWithContentDescription(tr(R.string.back)).performClick()
         rule.onNodeWithText(nested.name).performClick()
         rule.onNode(isToggleable()).performClick()
-        exit.assertDoesNotExist()
+        menu.assertDoesNotExist()
         rule.onNodeWithContentDescription(tr(R.string.exit_selection)).performClick()
-        assertEquals(bounds, exit.fetchSemanticsNode().boundsInRoot)
+        assertEquals(bounds, menu.fetchSemanticsNode().boundsInRoot)
         val reads = pages.toList()
-        exit.performClick()
+        menu.performClick()
+        rule.onNodeWithText(tr(R.string.exit_shared_folder)).assertIsEnabled().performClick()
         rule.onNodeWithTag("folder-items").assertDoesNotExist()
         assertFalse(open)
         assertEquals(reads, pages)
@@ -424,12 +468,13 @@ class FolderBrowserTest {
         rule.onNodeWithText(child.name).performClick()
         settle()
         snapshot("nested-folder-large")
-        val exit = rule.onNodeWithContentDescription(tr(R.string.exit_shared_folder)).assertIsDisplayed().assertIsEnabled()
-        val bounds = exit.fetchSemanticsNode().boundsInRoot
+        val menu = rule.onNodeWithContentDescription(tr(R.string.folder_actions)).assertIsDisplayed().assertIsEnabled()
+        val bounds = menu.fetchSemanticsNode().touchBoundsInRoot
         assertEquals(48f, bounds.width)
         assertTrue(bounds.right <= 320 && bounds.left >= rule.onNodeWithText(root.name).fetchSemanticsNode().boundsInRoot.right)
-        assertTrue(bounds.bottom <= rule.onNodeWithContentDescription(tr(R.string.refresh)).fetchSemanticsNode().boundsInRoot.top)
-        exit.performClick()
+        assertTrue(bounds.bottom <= rule.onNodeWithContentDescription(tr(R.string.view_sort)).fetchSemanticsNode().boundsInRoot.top)
+        menu.performClick()
+        rule.onNodeWithText(tr(R.string.exit_shared_folder)).assertIsEnabled().performClick()
         settle()
         assertFalse(open)
         assertTrue(cancelled)
@@ -465,7 +510,7 @@ class FolderBrowserTest {
             }
         }
         rule.onNodeWithText(child.name).performClick()
-        val label = rule.onNodeWithText("Tailscale  " + peer.name)
+        val label = rule.onNodeWithText(tr(R.string.detail_pair, tr(R.string.read_only), "Tailscale"))
         label.assertIsDisplayed()
         rule.onNodeWithContentDescription(tr(R.string.search_files)).assertIsNotEnabled()
         rule.runOnIdle { ready.completeExceptionally(FolderError(msg(R.string.route_changed), invalidated = true)) }
@@ -489,12 +534,11 @@ class FolderBrowserTest {
             }
         }
         settle()
-        val label = rule.onNodeWithText(route.historyLabel() + "  " + peer.name)
+        val label = rule.onNodeWithText(tr(R.string.detail_pair, tr(R.string.allow_add), route.historyLabel()))
         val search = rule.onNodeWithContentDescription(tr(R.string.search_files))
-        val refresh = rule.onNodeWithContentDescription(tr(R.string.refresh))
-        val upload = rule.onNodeWithText(tr(R.string.upload_files))
-        val create = rule.onNodeWithText(tr(R.string.create_folder))
-        val controls = listOf(label, search, refresh, upload, create)
+        val menu = rule.onNodeWithContentDescription(tr(R.string.folder_actions))
+        val add = rule.onNodeWithContentDescription(tr(R.string.add))
+        val controls = listOf(label, search, menu, add)
         fun bounds() = controls.map { it.fetchSemanticsNode().boundsInRoot }
         val before = bounds()
         fun toolbar(): Bitmap {
@@ -519,7 +563,8 @@ class FolderBrowserTest {
         }
         rule.mainClock.autoAdvance = true
         previous.assertDoesNotExist()
-        controls.drop(1).forEach { it.assertIsNotEnabled() }
+        menu.assertIsEnabled()
+        listOf(search, add).forEach { it.assertIsNotEnabled() }
         rule.mainClock.advanceTimeBy(350)
         rule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertExists()
         rule.runOnIdle { ready.complete(FolderPage(route, listOf(FolderItem("new", "Notes.txt", 30, 1)))) }
@@ -584,16 +629,41 @@ class FolderBrowserTest {
                 }) {}
             }
         }
-        val route = rule.onNodeWithText("Tailscale  " + peer.name)
+        val route = rule.onNodeWithText(tr(R.string.detail_pair, tr(R.string.read_only), "Tailscale"))
         val search = rule.onNodeWithContentDescription(tr(R.string.search_files))
         fun bounds() = listOf(route, search).map { it.fetchSemanticsNode().boundsInRoot }
         val before = bounds()
-        rule.onNodeWithContentDescription(tr(R.string.refresh)).performClick()
+        rule.onNodeWithContentDescription(tr(R.string.folder_actions)).performClick()
+        rule.onNodeWithText(tr(R.string.refresh)).performClick()
         search.assertIsNotEnabled()
         assertEquals(before, bounds())
         rule.runOnIdle { refreshed.complete(first) }
         search.assertIsEnabled()
         assertEquals(before, bounds())
+    }
+
+    @Test fun pullingAtTheTopRefreshesOnlyOnceAndKeepsTheGridInPlace() {
+        val refreshed = CompletableDeferred<FolderPage>()
+        val page = FolderPage("LAN", files)
+        var reads = 0
+        rule.setContent {
+            BridgeTheme {
+                FolderBrowser(peer, true, root, {}, readPage = { _, _ ->
+                    if (++reads == 1) page else refreshed.await()
+                }) {}
+            }
+        }
+        settle()
+        val grid = rule.onNodeWithTag("folder-items")
+        val bounds = grid.fetchSemanticsNode().boundsInRoot
+        grid.performTouchInput { swipeDown() }
+        settle()
+        assertEquals(2, reads)
+        rule.onNodeWithContentDescription(tr(R.string.search_files)).assertIsNotEnabled()
+        rule.runOnIdle { refreshed.complete(page) }
+        settle()
+        assertEquals(2, reads)
+        assertEquals(bounds, grid.fetchSemanticsNode().boundsInRoot)
     }
 
     @Test fun directoryReadsOnlyShowProgressWhenSlowAndDoNotShiftTheControls() {
@@ -605,9 +675,9 @@ class FolderBrowserTest {
             }
         }
         val progress = rule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
-        val add = rule.onNodeWithText(tr(R.string.create_folder))
+        val add = rule.onNodeWithContentDescription(tr(R.string.add))
         val initial = add.fetchSemanticsNode().boundsInRoot
-        val route = rule.onNodeWithText(tr(R.string.lan) + "  " + peer.name)
+        val route = rule.onNodeWithText(tr(R.string.detail_pair, tr(R.string.allow_add), tr(R.string.lan)))
         val subtitle = route.fetchSemanticsNode().boundsInRoot
         progress.assertDoesNotExist()
         rule.mainClock.advanceTimeBy(400)
@@ -995,7 +1065,7 @@ class FolderBrowserTest {
             rule.onNodeWithText(notice).assertIsDisplayed()
             rule.onNodeWithText(item.name).assertIsDisplayed()
             rule.onNodeWithText(reports[1 - index].name).assertDoesNotExist()
-            rule.onNodeWithContentDescription(tr(R.string.exit_shared_folder)).assertIsDisplayed()
+            rule.onNodeWithContentDescription(tr(R.string.folder_actions)).assertIsDisplayed()
             rule.onNodeWithContentDescription(tr(R.string.back)).performClick()
             settle()
             rule.onNode(hasSetTextAction()).assertTextContains("sample").assertIsNotFocused()
@@ -1054,24 +1124,25 @@ class FolderBrowserTest {
             rule.onNode(hasSetTextAction()).performTextInput(query)
             rule.waitUntil(5000) { rule.onAllNodes(hasText(name) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText(name).performClick()
-            rule.waitUntil(5000) { rule.onAllNodesWithContentDescription(tr(R.string.parent_folder)).fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(5000) { rule.onAllNodesWithContentDescription(tr(R.string.folder_actions)).fetchSemanticsNodes().isNotEmpty() }
             settle()
         }
-        val parent = rule.onNodeWithContentDescription(tr(R.string.parent_folder))
         val back = rule.onNodeWithContentDescription(tr(R.string.back))
-        parent.assertIsNotEnabled()
+        rule.onNodeWithText(root.name).assertIsDisplayed()
         search("Proj", project.name)
         search("Ico", icons.name)
-        parent.assertIsEnabled().performClick()
+        rule.onNodeWithText(icons.name).performClick()
+        rule.onNodeWithText(design.name).performClick()
         settle()
         rule.onNodeWithText(icons.name).assertHasClickAction().performClick()
         settle()
         back.performClick()
         settle()
         rule.onNodeWithText(icons.name).assertHasClickAction()
+        rule.onNodeWithText(design.name).performClick()
         rule.onNodeWithText(root.name).performScrollTo().performClick()
         settle()
-        parent.assertIsNotEnabled()
+        rule.onNodeWithText(root.name).assertIsDisplayed()
         back.performClick()
         rule.onNode(hasSetTextAction()).assertTextContains("Ico").assertIsNotFocused()
         rule.onNodeWithContentDescription(tr(R.string.exit_search)).performClick()
@@ -1165,7 +1236,8 @@ class FolderBrowserTest {
         assertTrue(cancelled)
         rule.onNodeWithText(names.first()).assertIsDisplayed()
         assertEquals(3, requests.size)
-        rule.onNodeWithContentDescription(tr(R.string.refresh)).performClick()
+        rule.onNodeWithContentDescription(tr(R.string.folder_actions)).performClick()
+        rule.onNodeWithText(tr(R.string.refresh)).performClick()
         settle()
         assertEquals(4, requests.size)
         assertEquals(child.id to "", requests.last())
@@ -1202,6 +1274,8 @@ class FolderBrowserTest {
 
     @Test fun backAndFreshListingsReuseOnlyMatchingThumbnailVersions() {
         show()
+        rule.mainClock.advanceTimeBy(900)
+        rule.waitForIdle()
         val first = batches.flatten()
         assertTrue(first.isNotEmpty())
         rule.onNodeWithText(names[0]).performClick()
@@ -1209,7 +1283,8 @@ class FolderBrowserTest {
         rule.onNodeWithContentDescription(tr(R.string.back)).performClick()
         settle()
         assertEquals(first, batches.flatten())
-        rule.onNodeWithContentDescription(tr(R.string.refresh)).performClick()
+        rule.onNodeWithContentDescription(tr(R.string.folder_actions)).performClick()
+        rule.onNodeWithText(tr(R.string.refresh)).performClick()
         settle()
         assertEquals(first, batches.flatten())
         assertEquals(root.id to 0, pages.last())
@@ -1753,7 +1828,7 @@ class FolderBrowserTest {
         settle()
         assertColumns(4)
         snapshot("dark-dense")
-        rule.onNodeWithText(tr(R.string.upload_files)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(tr(R.string.add)).assertIsDisplayed()
         rule.onNodeWithText(names[2]).assertIsDisplayed()
         rule.onNodeWithContentDescription(tr(R.string.more_actions, names[2])).performClick()
         rule.onNodeWithText(tr(R.string.open_with)).assertIsDisplayed()
@@ -1764,7 +1839,9 @@ class FolderBrowserTest {
         RuntimeEnvironment.setFontScale(2f)
         show(writable = true)
         snapshot("large-type")
-        rule.onNodeWithText(tr(R.string.create_folder)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(tr(R.string.add)).performClick()
+        rule.onNodeWithText(tr(R.string.create_folder)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription(tr(R.string.close)).performClick()
         rule.onNodeWithTag("folder-items").performScrollToIndex(2)
         rule.onNodeWithContentDescription(tr(R.string.select_named, names[2])).performClick()
         rule.onNodeWithContentDescription(tr(R.string.select_page)).performClick()
@@ -1789,14 +1866,14 @@ class FolderBrowserTest {
     }
 
     @Test @Config(qualifiers = "zh-rCN-w740dp-h340dp-land-mdpi", fontScale = 1f)
-    fun landscapeKeepsTheRouteAndSearchInPlaceWhenTheExitActionAppears() {
+    fun landscapeKeepsTheRouteAndSearchInPlaceWhileNavigating() {
         show()
-        val label = rule.onNodeWithText(tr(R.string.lan) + "  " + peer.name)
+        val label = rule.onNodeWithText(tr(R.string.detail_pair, tr(R.string.read_only), tr(R.string.lan)))
         val search = rule.onNodeWithContentDescription(tr(R.string.search_files))
         fun bounds() = listOf(label, search).map { it.fetchSemanticsNode().boundsInRoot }
         val before = bounds()
         rule.onNodeWithText(names.first()).performClick()
-        rule.onNodeWithContentDescription(tr(R.string.exit_shared_folder)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(tr(R.string.folder_actions)).assertIsDisplayed()
         assertEquals(before, bounds())
         rule.onNodeWithContentDescription(tr(R.string.back)).performClick()
         assertEquals(before, bounds())

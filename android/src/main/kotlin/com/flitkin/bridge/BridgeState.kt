@@ -47,6 +47,9 @@ internal data class BridgeState(
         else -> phase.label
     }
 
+    fun hasFolderPresence(peer: Computer, presence: Set<String>) =
+        (phase == Phase.ONLINE || phase == Phase.LISTENING) && peer.pin in presence && peer.lanAllowed
+
     fun withControls(pins: Set<String>) = copy(
         phase = if (pins.isEmpty()) Phase.LISTENING else Phase.ONLINE, online = pins, lanResponses = lanResponses - pins
     )

@@ -255,46 +255,33 @@ class FileSourcesTest {
 
     @Test
     @Config(qualifiers = "en-rUS-w320dp-h640dp-mdpi", fontScale = 1.6f)
-    fun localPathStartsAtTheCurrentFolderAndScrollsBackToStorage() {
+    fun localTitleOpensTheFullPathAndOnlyGrantedAncestorsAreActionable() {
         val tree = docs.tree("primary:Documents/Photography/Field trips/2026/Sketches")
         PrivateFolders.add(app, tree)
         show()
         waitFor("Sketches")
         rule.onNodeWithText("Sketches").performClick()
         waitFor("Notes")
-        val path = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange))
-        val buttons = listOf(R.string.parent_folder, R.string.search_files, R.string.refresh, R.string.view_sort)
-        fun controls() = buttons.map {
+        fun controls() = listOf(R.string.back, R.string.search_files, R.string.folder_actions, R.string.view_sort).map {
             rule.onNodeWithContentDescription(tr(it)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        }
-        val initial = controls()
-        fun checkPath(name: String) {
-            val bar = path.fetchSemanticsNode()
-            val range = bar.config[SemanticsProperties.HorizontalScrollAxisRange]
-            assertTrue(range.reverseScrolling && range.value() == 0f && range.maxValue() > 0f)
-            val current = rule.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode()
-            assertEquals(current.size.width.toFloat(), current.boundsInRoot.width, 1f)
-            assertTrue(bar.boundsInRoot.bottom <= initial.first().top)
-            assertEquals(initial, controls())
         }
         for (language in listOf(AppLanguage.ENGLISH, AppLanguage.CHINESE)) {
             rule.runOnIdle { AppText.select(app, language) }
-            val up = rule.onNodeWithContentDescription(tr(R.string.parent_folder))
-            val badge = mutableListOf<TextLayoutResult>()
-            rule.onNodeWithText(tr(R.string.local_folder_badge), useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(badge) }
-            assertEquals(tr(R.string.local_folder_badge).length, badge.single().getLineEnd(0, visibleEnd = true))
-            up.assertIsNotEnabled()
-            checkPath("Sketches")
-            val parent = tr(R.string.internal_storage) + " / Documents / Photography / Field trips / 2026"
-            rule.onNodeWithText(parent).performScrollTo().assertIsDisplayed().assertHasNoClickAction()
+            val initial = controls()
+            rule.onNodeWithText(tr(R.string.local_folder_badge)).assertIsDisplayed()
             rule.onNodeWithText("Notes").performClick()
             waitFor(docs.name)
-            checkPath("Notes")
-            rule.onNodeWithText("Sketches").performScrollTo().assertHasClickAction()
-            up.assertIsEnabled().performClick()
-            rule.waitUntil(5000) { rule.onAllNodes(hasText("Notes") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-            checkPath("Sketches")
+            assertEquals(initial, controls())
+            rule.onNodeWithText("Notes").performClick()
+            val parent = tr(R.string.internal_storage) + " / Documents / Photography / Field trips / 2026"
+            val full = rule.onNode(hasText(parent) and hasAnyAncestor(hasScrollToIndexAction()))
+            full.assertIsDisplayed().assertHasNoClickAction()
+            val layout = mutableListOf<TextLayoutResult>()
+            full.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+            assertTrue(layout.single().lineCount > 1 && !layout.single().hasVisualOverflow)
+            rule.onNode(hasText("Sketches") and hasClickAction()).performScrollTo().performClick()
+            waitForNotesFolder()
+            assertEquals(initial, controls())
         }
     }
 
@@ -336,8 +323,9 @@ class FileSourcesTest {
         waitFor(docs.name)
     }
 
-    // The old breadcrumb stays visible while the parent directory is revalidated.
-    private val notesFolder = hasText("Notes") and hasClickAction() and isEnabled()
+    // The old title stays visible while the parent directory is revalidated.
+    private val notesFolder = hasText("Notes") and hasClickAction() and isEnabled() and
+        !SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
 
     private fun waitForNotesFolder(): SemanticsNodeInteraction {
         rule.waitUntil(notesFolder.description, 5000) { rule.onAllNodes(notesFolder).fetchSemanticsNodes().isNotEmpty() }
@@ -389,7 +377,7 @@ class FileSourcesTest {
     @Test fun returningToParentKeepsTheChildVisibleButInactiveDuringValidation() {
         browseNotes(docs.tree("primary:Pictures/Field trips/2026/Autumn/Sketches"))
         val tile = rule.onNodeWithText(docs.name).fetchSemanticsNode().boundsInRoot
-        val path = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange))
+        val path = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasText("Notes"))
         val bounds = path.fetchSemanticsNode().boundsInRoot
         fun image(area: Rect) = rule.runOnIdle {
             val frame = ShadowDialog.getLatestDialog().window!!.decorView.drawToBitmap()
@@ -448,12 +436,22 @@ class FileSourcesTest {
         assertEquals(2, docs.opens)
     }
 
+    @Test fun pullRefreshesTheOpenLocalDirectory() {
+        browseNotes()
+        val scans = docs.scans
+        docs.name = "Updated.txt"
+        rule.onNodeWithTag("folder-items").performTouchInput { swipeDown() }
+        waitFor(docs.name)
+        assertEquals(scans + 1, docs.scans)
+    }
+
     @Test fun localRefreshInvalidatesEvenFreshSnapshots() {
         browseNotes()
         val scans = docs.scans
         val original = docs.name
         docs.name = "Revised.txt"
-        rule.onNodeWithContentDescription(tr(R.string.refresh)).performClick()
+        rule.onNodeWithContentDescription(tr(R.string.folder_actions)).performClick()
+        rule.onNodeWithText(tr(R.string.refresh)).performClick()
         waitFor(docs.name)
         rule.onNodeWithText(original).assertDoesNotExist()
         assertEquals(scans + 1, docs.scans)
@@ -469,8 +467,9 @@ class FileSourcesTest {
         assertFalse(app.folderDisplay.getBoolean("grid", true))
         rule.onNodeWithContentDescription(tr(R.string.send_local_file, docs.name)).assertIsDisplayed()
         rule.onNodeWithContentDescription(tr(R.string.select_named, docs.name)).assertDoesNotExist()
-        rule.onNodeWithText("Sketches").performClick()
-        waitFor("Notes")
+        rule.onNodeWithText("Notes").performClick()
+        rule.onNode(hasText("Sketches") and hasClickAction()).performClick()
+        waitForNotesFolder()
         rule.onNodeWithText(docs.name).assertDoesNotExist()
         assertTrue(requests.isEmpty())
     }
@@ -522,7 +521,9 @@ class FileSourcesTest {
         rule.onNodeWithText("/Notes").performClick()
         waitFor(tr(R.string.located, docs.name))
         rule.onNodeWithText("Notes").assertIsDisplayed()
-        rule.onNodeWithText("Sketches").assertIsDisplayed()
+        rule.onNodeWithText("Notes").performClick()
+        rule.onNode(hasText("Sketches") and hasClickAction()).assertIsDisplayed()
+        rule.onNodeWithContentDescription(tr(R.string.close)).performClick()
         rule.onNodeWithContentDescription(tr(R.string.back)).performClick()
         waitFor("/Notes")
         val menu = hasContentDescription(tr(R.string.more_actions, docs.name)) and isEnabled()
@@ -1059,18 +1060,15 @@ class FileSourcesTest {
         waitFor("Notes")
         rule.onNodeWithText("Notes").performClick()
         waitFor(docs.name)
-        val up = rule.onNodeWithContentDescription(tr(R.string.parent_folder))
-        up.assertIsEnabled().performClick()
-        rule.waitUntil(5000) { rule.onAllNodes(hasText("Notes") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-        up.assertIsNotEnabled()
         rule.onNodeWithText("Notes").performClick()
+        rule.onNode(hasText("Sketches") and hasClickAction()).performClick()
+        waitForNotesFolder().performClick()
         waitFor(docs.name)
         rule.onNodeWithContentDescription(tr(R.string.back)).performClick()
-        rule.waitUntil(5000) { rule.onAllNodes(hasText("Notes") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-        up.assertIsNotEnabled()
+        waitForNotesFolder()
         rule.onNodeWithContentDescription(tr(R.string.back)).performClick()
         rule.onNode(hasSetTextAction()).assertTextContains("Nts").assertIsNotFocused()
-        up.assertDoesNotExist()
+        rule.onNodeWithContentDescription(tr(R.string.folder_actions)).assertDoesNotExist()
     }
 
     @Test fun searchOpensOnlyTheRevalidatedFileWithReadAccess() {
