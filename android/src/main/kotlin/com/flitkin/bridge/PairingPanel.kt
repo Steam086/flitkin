@@ -754,10 +754,12 @@ internal fun PairingActions(enabled: Boolean, onScan: () -> Unit, onShow: () -> 
     }
 }
 
-private data class HomeDevice(val status: PeerStatus, val recovery: RecoveryRow?, val inbox: InboxWaitState?) {
+private data class HomeDevice(val status: PeerStatus, val recovery: RecoveryRow?, val inbox: InboxWaitState?,
+                              val folderPresent: Boolean) {
     val offline get() = !status.canSend && !status.online && recovery?.pending != true
     val priority get() = when {
-        status.canSend && status.online -> 0
+        // Browsing borrows the inbox. Preserve its rank without enabling sends.
+        folderPresent || (status.canSend && status.online) -> 0
         status.canSend -> 1
         !offline -> 2
         else -> 3
@@ -784,11 +786,12 @@ internal fun DeviceList(
     header: @Composable () -> Unit
 ) {
     val statuses = remember(computers, state, accepting) { state.pairedStatuses(computers, accepting) }
+    val presence by Outbox.folderPresence.collectAsStateWithLifecycle()
     val devices = statuses.associate { device ->
         val pin = device.peer.pin
         pin to key(pin) {
             HomeDevice(device, rememberRecovery(device, nearby, state.lanResponses[pin]),
-                if (busy) null else rememberInboxWait(device))
+                if (busy) null else rememberInboxWait(device), state.hasFolderPresence(device.peer, presence))
         }
     }
     val order = rememberDeviceOrder(devices, recent)

@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -344,7 +345,7 @@ internal fun LocalBrowser(path: MutableList<LocalDirectory>, display: FolderDisp
         Column(Modifier.widthIn(max = if (display.grid) width else 760.dp).fillMaxSize()) {
             FolderBrowserHeader(shownPath.last().name, shownPath, ::up, Destination.storageParentLabel(folder.tree),
                 access = null, display = display, busy = busy, loading = loading, back = ::goBack,
-                exit = if (path.size > 1 || history.fromResult) ({ path.clear() }) else null, transferring = busy, width = width,
+                exit = { path.clear() }, transferring = busy, width = width,
                 refresh = ::refresh, showDisplay = { anchor = scroll.displayAnchor(anchor, display, layout); sheet = true },
                 search = if (list == null) null else ({
                     viewer.problem = null
@@ -353,7 +354,8 @@ internal fun LocalBrowser(path: MutableList<LocalDirectory>, display: FolderDisp
                 }))
             viewer.Notice()
             if (list != null) message?.let { FolderNotice(it.render(), false) { message = null; highlight = null } }
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            PullToRefreshBox(isRefreshing = false, onRefresh = ::refresh, modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center, enabled = !loading && !viewer.paused && list != null) {
                 when {
                     visible == null || visible.list.items.isEmpty() -> if (!loading) FolderEmptyState(
                         if (list == null) tr(R.string.local_unavailable) else tr(R.string.folder_empty), busy, ::refresh)
