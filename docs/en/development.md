@@ -82,6 +82,13 @@ On Linux, run the directory and cover checks below. To exercise the NTFS3 driver
 
 Each scan benchmark measures the first request against 10,000 files with a fresh application cache. The OS page cache may be warm. The cover benchmark reads a synthetic 256 × 256 freedesktop PNG and encodes a JPEG. It excludes video probing and frame extraction.
 
+The clipboard benchmarks generate their own images. They compare conversion with validated PNG reuse. The Windows benchmark includes CF_DIB encoding and runs on any desktop platform. Neither benchmark accesses the system clipboard.
+
+```sh
+(cd desktop && GOMAXPROCS=4 go test -run '^$' -bench '^Benchmark(Desktop|Windows)ClipboardPNG$' -benchmem -benchtime=2x -count=5 ./internal/core)
+(cd android && ./gradlew testDebugUnitTest --tests '*ClipboardPngTest' --tests '*ClipNoticeTest')
+```
+
 Measure background interface checks on the same set of interfaces. `BenchmarkNetworkMonitor` compares one shared poll with independent LAN checks per peer and advertiser, plus two Tailscale checks when peers are present. It measures enumeration, not whole-daemon CPU or pairing latency.
 
 ```sh

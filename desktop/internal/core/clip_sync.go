@@ -10,7 +10,6 @@ import (
 
 	cs "flitkin/internal/clipsync"
 	"flitkin/internal/diag"
-	"flitkin/internal/files"
 	"flitkin/internal/i18n"
 )
 
@@ -477,7 +476,7 @@ func (h *clipHub) apply(f cs.Frame, expected uint64, until int64) error {
 	body := f.Body
 	if f.Format&cs.Image != 0 {
 		var err error
-		body, err = files.ClipboardPNG(body, nil)
+		body, err = normalizeClipboardPNG(body, false)
 		if err != nil {
 			return err
 		}

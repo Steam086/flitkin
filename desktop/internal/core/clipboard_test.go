@@ -191,11 +191,16 @@ func TestClipboardSenderRequiresReceipt(t *testing.T) {
 }
 
 func TestPhoneImageClipboard(t *testing.T) {
-	for _, mode := range []string{"text-only", "revoked", "too-large", "invalid", "success"} {
+	for _, mode := range []string{"text-only", "revoked", "too-large", "invalid", "success", "png"} {
 		t.Run(mode, func(t *testing.T) {
 			e, p, _ := tailFixture(t)
 			var data bytes.Buffer
-			must(t, jpeg.Encode(&data, image.NewRGBA(image.Rect(0, 0, 11, 7)), nil))
+			img := image.NewRGBA(image.Rect(0, 0, 11, 7))
+			if mode == "png" {
+				must(t, png.Encode(&data, img))
+			} else {
+				must(t, jpeg.Encode(&data, img, nil))
+			}
 			if mode == "invalid" {
 				data.Reset()
 				data.WriteString("not an image")
@@ -248,8 +253,11 @@ func TestPhoneImageClipboard(t *testing.T) {
 			ack, err := io.ReadAll(phone)
 			must(t, err)
 			err = <-done
-			if mode == "success" {
+			if mode == "success" || mode == "png" {
 				must(t, err)
+				if mode == "png" && !bytes.Equal(copied, data.Bytes()) {
+					t.Fatal("image delivery changed a validated PNG")
+				}
 				cfg, err := png.DecodeConfig(bytes.NewReader(copied))
 				must(t, err)
 				if cfg.Width != 11 || cfg.Height != 7 || !bytes.Equal(ack, append([]byte{1}, digest[:]...)) {

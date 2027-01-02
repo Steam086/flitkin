@@ -1,16 +1,12 @@
 package core
 
 import (
-	"bytes"
 	"context"
-	"image/png"
 	"runtime"
 	"strings"
 	"syscall"
 	"time"
 	"unsafe"
-
-	"golang.org/x/image/bmp"
 )
 
 var (
@@ -44,18 +40,13 @@ func putText(ctx context.Context, body []byte, expected uint64) error {
 
 func systemImageClipboard(ctx context.Context, body []byte) error { return putImage(ctx, body, 0) }
 func putImage(ctx context.Context, body []byte, expected uint64) error {
-	img, err := png.Decode(bytes.NewReader(body))
+	dib, err := clipboardDIB(body)
 	if err != nil {
 		return err
 	}
-	var buf bytes.Buffer
-	if err = bmp.Encode(&buf, img); err != nil {
-		return err
-	}
 	return windowsClipboard(ctx, expected, func() error {
-		// CF_DIB omits the 14-byte BMP file header.
 		const cfDIB = 8
-		if err := publishClipboard(cfDIB, buf.Bytes()[14:]); err != nil {
+		if err := publishClipboard(cfDIB, dib); err != nil {
 			return err
 		}
 		name, _ := syscall.UTF16PtrFromString("PNG")

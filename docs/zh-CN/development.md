@@ -82,6 +82,13 @@ python3 -B -m unittest discover -s scripts/tests
 
 每个扫描基准都在应用缓存为空时测量包含 10,000 个文件的目录的首次请求。系统页缓存可能已经预热。封面基准读取合成的 256 × 256 freedesktop PNG 并编码为 JPEG，不含视频探测或抽帧。
 
+剪贴板基准自行生成图片，对比重新编码与校验后复用 PNG 的开销。Windows 基准包含 CF_DIB 编码，可在各桌面平台运行。两项基准都不会访问系统剪贴板。
+
+```sh
+(cd desktop && GOMAXPROCS=4 go test -run '^$' -bench '^Benchmark(Desktop|Windows)ClipboardPNG$' -benchmem -benchtime=2x -count=5 ./internal/core)
+(cd android && ./gradlew testDebugUnitTest --tests '*ClipboardPngTest' --tests '*ClipNoticeTest')
+```
+
 在相同的网卡环境下测试后台网络检查。`BenchmarkNetworkMonitor` 将一轮共享扫描与广播服务和各设备分别检查局域网的方式对比；有设备时，后者还包含两次 Tailscale 检查。它衡量的是枚举开销，不代表整个后台服务的 CPU 占用或配对延迟。
 
 ```sh

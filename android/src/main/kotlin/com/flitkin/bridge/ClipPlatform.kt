@@ -5,14 +5,11 @@ import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
 import android.database.MatrixCursor
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.*
 import android.provider.OpenableColumns
 import android.service.quicksettings.TileService
 import android.widget.Toast
-import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
 import java.util.UUID
 
@@ -68,26 +65,6 @@ internal fun Context.clipNotification(notice: ClipNotice, remaining: Long) {
             .setTimeoutAfter(remaining).build()
         getSystemService(NotificationManager::class.java).notify(NOTICE_ID, notification)
     }
-}
-
-internal fun clipboardPng(bytes: ByteArray): ByteArray {
-    require(bytes.size in 1..ClipWire.LIMIT)
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    val pixels = bounds.outWidth.toLong() * bounds.outHeight
-    require(bounds.outWidth in 1..16384 && bounds.outHeight in 1..16384 && pixels <= 16_000_000 &&
-        pixels * 4 < Runtime.getRuntime().maxMemory() / 3)
-    val bitmap = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
-    try {
-        val out = object : ByteArrayOutputStream() {
-            override fun write(b: ByteArray, off: Int, len: Int) {
-                require(len <= ClipWire.LIMIT - count)
-                super.write(b, off, len)
-            }
-        }
-        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
-        return out.toByteArray()
-    } finally { bitmap.recycle() }
 }
 
 internal fun Context.writeSyncedClip(f: ClipFrame) {

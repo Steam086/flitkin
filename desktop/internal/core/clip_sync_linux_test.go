@@ -83,6 +83,16 @@ func TestWaylandRead(t *testing.T) {
 	if err != nil || cfg.Width != 2 || cfg.Height != 3 || ev.format != cs.Image || read(cs.Image, ev.body[:8]).format != 0 {
 		t.Fatal("did not normalize and validate images")
 	}
+	var clean bytes.Buffer
+	must(t, png.Encode(&clean, image.NewNRGBA(image.Rect(0, 0, 23, 19))))
+	if ev := read(cs.Image, clean.Bytes()); ev.format != cs.Image || !bytes.Equal(ev.body, clean.Bytes()) {
+		t.Fatal("Wayland changed a validated PNG")
+	}
+	bad := bytes.Clone(clean.Bytes())
+	bad[len(bad)-1] ^= 1
+	if read(cs.Image, bad).format != 0 {
+		t.Fatal("Wayland accepted a damaged PNG")
+	}
 	r, w, err := os.Pipe()
 	must(t, err)
 	defer w.Close()

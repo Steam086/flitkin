@@ -36,6 +36,12 @@ In `<pin>.json` and `preferences`, the desktop sets `schemaVersion` to `1`. A mi
 
 Android defaults a missing `RouteMode` to `AUTO`. An unknown mode disables the peer’s routes and preserves the stored value. Unknown `FolderMode` disables sharing. Unknown `FolderAccess` grants no access. Rewrite known grants by ID so that unknown optional fields survive edits and moves between grant lists. Preserve the opaque record and suspend SAF permission reclamation across peers while any such record exists. Revoking trust detaches opaque records so that pairing the same device again cannot restore old grants. The public SQLite baselines are `received.db` version `8` and `tray.db` version `1`. Reject upgrades without a defined migration.
 
+## Clipboard images
+
+Desktop and Android can reuse the original bytes of non-interlaced, 8- or 16-bit grayscale and RGB PNGs, with or without alpha, containing only IHDR, IDAT and IEND. Both clients check dimensions, chunk checksums, the complete compressed stream, row lengths and filter bytes before reuse. Other supported images, including indexed PNGs and those with metadata, still go through image conversion. Permission checks, size limits and the wire format stay the same.
+
+The macOS helper flags candidates only on its local pipe to the daemon, which validates them before sharing. The Linux Wayland reader uses the same Go checks. Windows discards allocation padding after IEND and still writes CF_DIB alongside PNG.
+
 ## Browsing shared folders
 
 1. [Browse](../../desktop/internal/core/browse.go) validates the paired device, route, grant, expiry and handle. Check the restricted root, ancestors and directory identity again before opening a child. Revoking a grant interrupts work using it.
