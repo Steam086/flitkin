@@ -147,7 +147,7 @@ class FolderNotificationTest {
                     assertTrue(position(peer).left < position(offline).left)
                     rule.onNodeWithContentDescription(tr(R.string.send_to_named, peer.name)).assertDoesNotExist()
                     rule.onNodeWithText(tr(R.string.shared)).performClick()
-                    rule.onNodeWithText(tr(R.string.connected_by, tr(R.string.lan))).assertIsDisplayed()
+                    rule.onNodeWithText(tr(R.string.lan)).assertIsDisplayed()
                     rule.onNodeWithText(tr(R.string.offline_manage)).assertIsDisplayed()
                     assertEquals(before, position(peer))
                     assertTrue(position(peer).top < position(offline).top)

@@ -12,15 +12,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 
 @Composable
-internal fun EntryDetails(row: SearchName, location: String, action: String, dismiss: () -> Unit, open: () -> Unit) {
+internal fun EntryDetails(row: SearchName, location: String, action: String, dismiss: () -> Unit, open: () -> Unit,
+                          extra: (@Composable () -> Unit)? = null) {
     TaskListSheet(tr(if (row.directory) R.string.folder_details else R.string.file_details), dismiss) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(row.name, style = MaterialTheme.typography.titleMedium)
-                Text(tr(R.string.location_value, location))
-                if (!row.directory) Text(formatSize(row.size))
-                if (row.modified > 0) Text(tr(R.string.modified_value, DisplayDate.MODIFIED_TIME.format(row.modified)))
+                DeviceFact(tr(R.string.location), location)
+                if (!row.directory) DeviceFact(tr(R.string.size), formatSize(row.size))
+                if (row.modified > 0) DeviceFact(tr(R.string.modified), DisplayDate.MODIFIED_TIME.format(row.modified))
                 Button({ dismiss(); open() }, Modifier.fillMaxWidth()) { Text(action) }
+                extra?.invoke()
             }
         }
     }

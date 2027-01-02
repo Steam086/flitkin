@@ -5,12 +5,16 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.view.drawToBitmap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
 import java.io.*
@@ -656,6 +660,105 @@ class FolderSendTest {
         } finally {
             FolderUploads.dismiss(task.id)
             history.clearIncomplete(listOf(task.id))
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun favoritesFoldPersistentlyAndCanBeRemovedFromCardAndFullSheet() {
+        val places = checkNotNull(FolderPlaces.open(app, peer, root))
+        repeat(4) { places.add(FolderPlace(root.id, "/Album $it")) }
+        var session by mutableStateOf(FolderSession(app))
+        var visible by mutableStateOf(true)
+        val state = Bridge.state.value
+        val devices = state.pairedStatuses(listOf(peer), emptySet())
+        rule.setContent {
+            BridgeTheme {
+                if (visible) Column { FolderWorkspace(state, devices, session, {}, {}) }
+            }
+        }
+        waitFor("Album 3")
+        val rowBottom = rule.onNodeWithText("Album 1").assertIsDisplayed().fetchSemanticsNode().boundsInRoot.bottom
+        val footerBounds = rule.onNodeWithText(tr(R.string.all_favorites)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val localTop = rule.onNodeWithText(tr(R.string.local_folders)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        assertTrue("footer $footerBounds should sit between row bottom $rowBottom and local top $localTop",
+            rowBottom <= footerBounds.top && footerBounds.bottom <= localTop)
+
+        rule.onNodeWithText(tr(R.string.folder_favorites)).performClick()
+        rule.onNodeWithText("Album 3").assertDoesNotExist()
+        rule.onNodeWithText(tr(R.string.all_favorites)).assertDoesNotExist()
+        val collapsedLocalTop = rule.onNodeWithText(tr(R.string.local_folders)).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(collapsedLocalTop < localTop)
+
+        rule.runOnIdle {
+            visible = false
+            session = FolderSession(app)
+        }
+        rule.waitForIdle()
+        assertFalse(session.favoritesExpanded)
+        rule.runOnIdle { visible = true }
+        rule.onNodeWithText(tr(R.string.folder_favorites)).assertIsDisplayed()
+        rule.onNodeWithText("Album 3").assertDoesNotExist()
+        assertEquals(collapsedLocalTop, rule.onNodeWithText(tr(R.string.local_folders)).fetchSemanticsNode().boundsInRoot.top)
+
+        rule.onNodeWithText(tr(R.string.folder_favorites)).performClick()
+        waitFor("Album 3")
+        assertTrue(session.favoritesExpanded)
+
+        rule.onNodeWithContentDescription(tr(R.string.more_actions, "Album 3")).performClick()
+        rule.onNodeWithText(tr(R.string.folder_details)).assertIsDisplayed()
+        rule.onNodeWithText(tr(R.string.remove_folder_favorite)).performClick()
+        rule.onNodeWithText("Album 3").assertDoesNotExist()
+        rule.onNodeWithText("Album 0").assertIsDisplayed()
+        rule.onNodeWithText(tr(R.string.all_favorites)).assertDoesNotExist()
+        assertEquals(listOf("/Album 2", "/Album 1", "/Album 0"),
+            checkNotNull(FolderPlaces.open(app, peer, root)).favorites.map { it.path })
+
+        rule.runOnIdle { checkNotNull(FolderPlaces.open(app, peer, root)).add(FolderPlace(root.id, "/Album 4")) }
+        waitFor("Album 4")
+        rule.onNodeWithText(tr(R.string.all_favorites)).assertIsDisplayed().performClick()
+        val sheet = hasAnyAncestor(isDialog())
+        rule.onNode(sheet and hasText("Album 0")).assertIsDisplayed()
+        rule.onNode(sheet and hasContentDescription(tr(R.string.remove_named, "Album 4"))).performClick()
+        rule.onNodeWithText("Album 4").assertDoesNotExist()
+        rule.onNode(sheet and hasText("Album 0")).assertIsDisplayed()
+        for (name in listOf("Album 2", "Album 1", "Album 0")) {
+            rule.onNode(sheet and hasContentDescription(tr(R.string.remove_named, name))).performClick()
+        }
+        rule.onNodeWithText(tr(R.string.folder_favorites)).assertDoesNotExist()
+        assertTrue(checkNotNull(FolderPlaces.open(app, peer, root)).favorites.isEmpty())
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "en-rUS-w320dp-h640dp-mdpi", fontScale = 1.3f)
+    fun favoritesHeaderFooterAndMoreActionFitNarrowScreensInBothLocales() {
+        val places = checkNotNull(FolderPlaces.open(app, peer, root))
+        repeat(4) { places.add(FolderPlace(root.id, "/Quarterly Project Notes $it")) }
+        val session = FolderSession(app)
+        val state = Bridge.state.value
+        val devices = state.pairedStatuses(listOf(peer), emptySet())
+        rule.setContent { BridgeTheme { Column { FolderWorkspace(state, devices, session, {}, {}) } } }
+        waitFor("Quarterly Project Notes 3")
+        for (language in listOf(AppLanguage.ENGLISH, AppLanguage.CHINESE)) {
+            rule.runOnIdle { AppText.select(app, language) }
+            val header = rule.onNodeWithText(tr(R.string.folder_favorites), useUnmergedTree = true)
+            val headerLayout = mutableListOf<TextLayoutResult>()
+            header.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(headerLayout) }
+            val text = headerLayout.single()
+            val headerSize = header.fetchSemanticsNode().size
+            assertEquals("$language header lines", 1, text.lineCount)
+            assertFalse("$language header ellipsized", text.isLineEllipsized(0))
+            assertTrue("$language header width", text.multiParagraph.intrinsics.maxIntrinsicWidth <= headerSize.width + 1.5f)
+            assertTrue("$language header height", text.getLineBottom(0) <= headerSize.height + 1.5f)
+            val more = rule.onNodeWithContentDescription(tr(R.string.more_actions, "Quarterly Project Notes 3"))
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val label = rule.onNodeWithText("Quarterly Project Notes 3", useUnmergedTree = true)
+                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("$language more target $more", more.width >= 48 && more.height >= 48 && more.right <= 320)
+            assertTrue("$language label $label overlaps $more", label.right <= more.left)
+            val footer = rule.onNodeWithText(tr(R.string.all_favorites)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val local = rule.onNodeWithText(tr(R.string.local_folders)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("$language footer $footer", footer.left >= 0 && footer.right <= 320 && footer.height >= 48)
+            assertTrue("$language footer $footer should sit above local $local", footer.bottom <= local.top)
         }
     }
 }

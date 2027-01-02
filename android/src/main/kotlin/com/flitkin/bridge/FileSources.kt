@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -204,11 +205,12 @@ internal fun FileSources(state: BridgeState, peers: List<PeerStatus>, session: F
         }
         if (saving || resolving != null) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (!focusSearch) LazyColumn(Modifier.padding(bottom = actionClearance), state = session.scroll,
-            contentPadding = PaddingValues(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            contentPadding = PaddingValues(horizontal = 12.dp)) {
             item("local") {
                 favorites()
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    FolderGroupTitle(tr(R.string.local_folders), trees.size, session.localExpanded, Modifier.weight(1f)) {
+                    FolderGroupTitle(tr(R.string.local_folders), trees.size, session.localExpanded,
+                        Modifier.weight(1f), icon = R.drawable.ic_phone) {
                         session.localExpanded = !session.localExpanded
                     }
                     TextButton(::choose, enabled = !choosing && !saving,
@@ -220,31 +222,61 @@ internal fun FileSources(state: BridgeState, peers: List<PeerStatus>, session: F
                         Text(tr(R.string.add_local_folder))
                     }
                 }
-                if (!session.localExpanded) return@item
-                if (trees.isEmpty() && (roots != null || session.trees != null)) {
-                    Text(tr(R.string.local_folders_hint), Modifier.padding(horizontal = 6.dp),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (trees.isNotEmpty()) Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-                    Column {
-                        trees.forEachIndexed { index, tree ->
-                            val name = tree.folderName()
-                            if (index != 0) HorizontalDivider(Modifier.padding(start = folderDividerStart))
-                            val enabled = !saving && roots != null
-                            DirectoryRow(name, access = null, enabled = enabled, onLongClick = { options = tree }, detail = {
-                                Text(Destination.storageParentLabel(tree), style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                                    overflow = TextOverflow.StartEllipsis)
-                                if (overlap(tree)) Text(tr(R.string.local_overlap), color = MaterialTheme.colorScheme.error)
-                            }, trailing = {
-                                IconButton({ options = tree }, modifier = Modifier.size(48.dp), enabled = enabled) {
-                                    Icon(painterResource(R.drawable.ic_more), tr(R.string.more_actions, name),
-                                        Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }) { path.add(LocalDirectory(tree)) }
+                FolderFold(session.localExpanded) {
+                    if (trees.isEmpty() && (roots != null || session.trees != null)) {
+                        val colors = MaterialTheme.colorScheme
+                        if (showRowIcons) Surface(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = colors.surfaceContainer,
+                            border = BorderStroke(0.75.dp, colors.outlineVariant)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(20.dp),
+                                    tint = colors.onSurfaceVariant)
+                                Text(
+                                    tr(R.string.local_folders_hint),
+                                    Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant
+                                )
+                            }
+                        } else Text(
+                            tr(R.string.local_folders_hint),
+                            Modifier.padding(horizontal = 6.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                    if (trees.isNotEmpty()) Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                        Column {
+                            trees.forEachIndexed { index, tree ->
+                                val name = tree.folderName()
+                                if (index != 0) HorizontalDivider(
+                                    Modifier.padding(start = folderDividerStart),
+                                    color = MaterialTheme.colorScheme.outlineVariant
+                                )
+                                val enabled = !saving && roots != null
+                                DirectoryRow(name, access = null, enabled = enabled, onLongClick = { options = tree }, detail = {
+                                    Text(Destination.storageParentLabel(tree), style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                                        overflow = TextOverflow.StartEllipsis)
+                                    if (overlap(tree)) Text(tr(R.string.local_overlap), color = MaterialTheme.colorScheme.error)
+                                }, trailing = {
+                                    IconButton({ options = tree }, modifier = Modifier.size(48.dp), enabled = enabled) {
+                                        Icon(painterResource(R.drawable.ic_more), tr(R.string.more_actions, name),
+                                            Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }) { path.add(LocalDirectory(tree)) }
+                            }
                         }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
             }
             locations()
         } else if (active.count == 0) {
@@ -276,7 +308,7 @@ internal fun FileSources(state: BridgeState, peers: List<PeerStatus>, session: F
                     Text(tr(R.string.open_folder))
                 }
                 HorizontalDivider(color = colors.outlineVariant)
-                SheetActionRow(R.drawable.ic_close, colors.error, tr(R.string.remove_from_list),
+                SheetActionRow(R.drawable.ic_remove_circle, colors.onSurfaceVariant, tr(R.string.remove_from_list),
                     tr(R.string.remove_keeps_files), enabled = !saving) {
                     options = null
                     removing = tree

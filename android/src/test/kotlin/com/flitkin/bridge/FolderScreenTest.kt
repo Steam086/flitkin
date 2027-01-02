@@ -55,6 +55,66 @@ class FolderScreenTest {
         }
     }
 
+    @Test fun foldingMovesFollowingRowsGraduallyAndCanReverseMidFlight() {
+        peers = devices.take(2)
+        show { peer ->
+            calls += peer.pin
+            FolderPage("LAN", listOf(FolderItem("root", "${peer.name} docs", -1, 0)))
+        }
+        val next = rule.onNodeWithText(b.name)
+        fun top() = next.fetchSemanticsNode().boundsInRoot.top
+        val first = rule.onNodeWithText(a.name)
+        rule.onNodeWithText("${a.name} docs").assertIsDisplayed()
+        first.assert(hasStateDescription(tr(R.string.detail_pair, tr(R.string.connected), tr(R.string.expanded))))
+        rule.onNodeWithText(tr(R.string.local_folders_hint)).assertIsDisplayed()
+        val start = top()
+        rule.mainClock.autoAdvance = false
+        first.performClick()
+        rule.mainClock.advanceTimeBy(96)
+        val middle = top()
+        first.performClick()
+        rule.mainClock.advanceTimeBy(48)
+        val reversing = top()
+        rule.mainClock.advanceTimeBy(240)
+        assertEquals(start, top())
+        first.performClick()
+        rule.mainClock.advanceTimeBy(256)
+        val end = top()
+        assertTrue("positions $start $middle $reversing $end", end < middle && middle < start &&
+            reversing > end && reversing < start)
+        val local = rule.onNodeWithText(tr(R.string.local_folders))
+        local.performClick()
+        fun frames(count: Int) = List(count) {
+            rule.mainClock.advanceTimeByFrame()
+            top()
+        }
+        val positions = frames(18)
+        assertTrue("local positions $positions", positions.last() < positions[6] && positions[6] < end)
+        assertTrue(positions.zipWithNext().all { (from, to) -> to <= from })
+        val group = rule.onNodeWithText(tr(R.string.other_devices))
+        group.performClick()
+        val moving = frames(7)
+        group.performClick()
+        val restored = frames(18)
+        assertTrue("device positions $moving", moving.last() < positions.last())
+        assertEquals(positions.last(), restored.last())
+        assertEquals(listOf(a.pin, b.pin), calls)
+    }
+
+    @Test fun fileDetailsLabelSizeAndKeepFolderDetailsFreeOfFileSizes() {
+        var folder by mutableStateOf(false)
+        rule.setContent {
+            BridgeTheme {
+                EntryDetails(SearchName("", "Sample", folder, 2048, 0), "Laptop",
+                    tr(if (folder) R.string.open_folder else R.string.open_file), {}, {})
+            }
+        }
+        rule.onNodeWithText(tr(R.string.size)).assertIsDisplayed()
+        rule.onNodeWithText(formatSize(2048)).assertIsDisplayed()
+        rule.runOnIdle { folder = true }
+        rule.onNodeWithText(tr(R.string.size)).assertDoesNotExist()
+    }
+
     @Test fun groupsAndDevicesFoldIndependentlyAndLongPressShowsAccessWithoutBrowsing() {
         peers = devices.take(2)
         show { peer ->
@@ -440,7 +500,7 @@ class FolderScreenTest {
         peers = state.pairedStatuses(computers, state.online)
         show()
         val summary = rule.onNodeWithText(tr(R.string.local_folders))
-        val connected = rule.onAllNodesWithText(tr(R.string.connected_by, tr(R.string.lan)))
+        val connected = rule.onAllNodesWithText(tr(R.string.lan))
         fun bounds() = listOf(summary, connected[0], connected[1]).map { it.fetchSemanticsNode().boundsInRoot }
         val before = bounds()
         rule.runOnIdle {
@@ -483,7 +543,7 @@ class FolderScreenTest {
         peers = state.withControls(emptySet()).pairedStatuses(listOf(a), emptySet())
         presence = setOf(a.pin)
         show()
-        rule.onNodeWithText(tr(R.string.connected_by, tr(R.string.lan))).assertIsDisplayed()
+        rule.onNodeWithText(tr(R.string.lan)).assertIsDisplayed()
         rule.onNodeWithText(tr(R.string.offline_manage)).assertDoesNotExist()
         rule.runOnIdle { presence = emptySet() }
         rule.onNodeWithText(tr(R.string.offline_manage)).assertExists()
@@ -603,5 +663,68 @@ class FolderScreenTest {
         rule.onNodeWithText(host.name, useUnmergedTree = true).performSemanticsAction(
             SemanticsActions.GetTextLayoutResult) { it(layout) }
         assertEquals(1, layout.single().lineCount)
+    }
+
+    @Test fun foldStatesPersistAcrossSessionsAndForgetRemovedDevices() {
+        peers = devices.take(2)
+        var currentSession by mutableStateOf(session)
+        rule.setContent {
+            BridgeTheme {
+                if (visible) BridgeViewport { toolbar ->
+                    Column(Modifier.fillMaxSize()) {
+                        FolderWorkspace(state, peers, currentSession, {}, {}, presence) { peer ->
+                            calls += peer.pin
+                            FolderPage(HistoryValue.LAN.stored, listOf(
+                                FolderItem("one", "${peer.name} docs", -1, 0, FolderAccess.ADD),
+                                FolderItem("two", "${peer.name} photos", -1, 0)
+                            ))
+                        }
+                    }
+                    BridgeToolbar(BridgePage.Folders, 0, {}, {}, toolbar)
+                }
+            }
+        }
+        rule.onNodeWithText("${a.name} docs").assertIsDisplayed().assert(hasText(tr(R.string.can_add)))
+        rule.onNodeWithText(a.name).performClick()
+        rule.onNodeWithText("${a.name} docs").assertDoesNotExist()
+        rule.onNodeWithText(
+            tr(R.string.detail_pair, tr(R.string.lan), qty(R.plurals.shared_folder_count, 2))
+        ).assertIsDisplayed()
+        rule.onNodeWithText(tr(R.string.local_folders)).performClick()
+        rule.onNodeWithText(tr(R.string.local_folders_hint)).assertDoesNotExist()
+        rule.onNodeWithText(tr(R.string.other_devices)).performClick()
+        rule.onNodeWithText(a.name).assertDoesNotExist()
+
+        rule.runOnIdle {
+            visible = false
+            currentSession = FolderSession(app)
+        }
+        rule.waitForIdle()
+        assertFalse(currentSession.localExpanded)
+        assertFalse(currentSession.devicesExpanded)
+        assertTrue(currentSession.isDeviceFolded(a.pin))
+        assertFalse(currentSession.isDeviceFolded(b.pin))
+
+        rule.runOnIdle { visible = true }
+        rule.onNodeWithText(tr(R.string.local_folders_hint)).assertDoesNotExist()
+        rule.onNodeWithText(a.name).assertDoesNotExist()
+        rule.onNodeWithText(tr(R.string.other_devices)).performClick()
+        rule.onNodeWithText("${b.name} docs").assertIsDisplayed()
+        rule.onNodeWithText("${a.name} docs").assertDoesNotExist()
+
+        Computers.savePair(app, a.pin, a.name, false, InetAddress.getLoopbackAddress(), null, true)
+        Computers.savePair(app, b.pin, b.name, false, InetAddress.getLoopbackAddress(), null, true)
+        try {
+            currentSession.setDeviceFolded(a.pin, true)
+            currentSession.setDeviceFolded(b.pin, true)
+            Computers.configure(app, a.pin, a.name, null, false)
+            assertFalse(FolderSession(app).isDeviceFolded(a.pin))
+            assertTrue(FolderSession(app).isDeviceFolded(b.pin))
+            Computers.remove(app, b.pin)
+            assertFalse(FolderSession(app).isDeviceFolded(b.pin))
+        } finally {
+            Computers.remove(app, a.pin)
+            Computers.remove(app, b.pin)
+        }
     }
 }

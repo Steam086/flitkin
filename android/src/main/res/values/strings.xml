@@ -438,6 +438,7 @@
     <string name="count_paging">Total unavailable in page view</string>
     <string name="counting">Counting items…</string>
     <string name="count_scope">Only visible files and folders at this level are counted</string>
+    <string name="location">Location</string>
     <string name="location_value">Location · %1$s</string>
     <string name="device_value">Device · %1$s</string>
     <string name="access_value">Access · %1$s</string>
@@ -510,6 +511,10 @@
     <string name="choose_offline_device">Choose a device, then a local folder. You can grant access even if the device is offline.</string>
     <string name="choose_local_folder">Choose a local folder</string>
     <string name="loading_share_count">Counting shared folders</string>
+    <plurals name="shared_folder_count">
+        <item quantity="one">%1$s shared folder</item>
+        <item quantity="other">%1$s shared folders</item>
+    </plurals>
     <plurals name="folder_count">
         <item quantity="one">%1$s folder grant</item>
         <item quantity="other">%1$s folder grants</item>
@@ -525,7 +530,7 @@
     <string name="expanded">Expanded</string>
     <string name="collapsed">Collapsed</string>
     <string name="expand">Expand</string>
-    <string name="refresh_shared">Refresh shared folders</string>
+    <string name="refresh_shared">Refresh their shares</string>
     <string name="refresh_shared_hint">Reload the folders this device shares with you.</string>
     <string name="enable_to_browse">Turn on FlitKin to browse.</string>
     <string name="enable_bridge">Turn on FlitKin</string>
@@ -539,7 +544,7 @@
     <string name="while_running_background">While FlitKin is running, including in the background</string>
     <string name="foreground_only">Foreground only</string>
     <string name="local_access">Local permissions</string>
-    <string name="shared_by_me">Manage local sharing</string>
+    <string name="shared_by_me">Share with this device</string>
     <string name="shared_by_me_hint">Choose which folders on this phone the device can access.</string>
     <string name="add">Add</string>
     <string name="change_availability">Change availability</string>
@@ -587,6 +592,7 @@
     <string name="stream">Stream</string>
 
     <string name="read_only">Read only</string>
+    <string name="can_add">Can add</string>
     <string name="allow_add">Allow additions</string>
     <string name="drop_only">Upload only</string>
     <string name="foreground_access">Only when FlitKin is in the foreground</string>

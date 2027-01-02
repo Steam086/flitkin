@@ -11,9 +11,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -144,16 +146,20 @@ internal fun FolderPlacesSheet(
 
 @Composable
 internal fun PlaceRow(place: FolderPlace, name: String, detail: String, enabled: Boolean, loading: Boolean,
-                      open: () -> Unit, details: (() -> Unit)? = null, trailing: @Composable () -> Unit = {}) {
+                      open: () -> Unit, details: (() -> Unit)? = null,
+                      contentPadding: PaddingValues = PaddingValues(0.dp), trailing: @Composable () -> Unit = {}) {
     val kind = historyFileKind(name)
     Row(Modifier.fillMaxWidth().combinedClickable(enabled = enabled, role = Role.Button, onClick = open,
         onLongClickLabel = tr(R.string.view_details), onLongClick = details)
-        .heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(if (place.directory) R.drawable.ic_folder else kind.icon),
+        .heightIn(min = 64.dp).padding(contentPadding), verticalAlignment = Alignment.CenterVertically) {
+        if (showRowIcons) Icon(painterResource(if (place.directory) R.drawable.ic_folder else kind.icon),
             if (place.directory) tr(R.string.folder) else null,
+            Modifier.width(folderIconWidth).height(20.dp),
             tint = if (place.directory) folderColor else kind.palette.icon(LocalAppearance.current.isDark()))
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).padding(start = if (showRowIcons) 10.dp else 0.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(detail, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (loading) FolderReadProgress(Modifier.padding(top = 4.dp))
