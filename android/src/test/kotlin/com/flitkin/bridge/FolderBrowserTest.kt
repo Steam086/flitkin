@@ -698,9 +698,10 @@ class FolderBrowserTest {
         rule.onNode(hasSetTextAction()).performTextInput("Ocean")
         rule.waitUntil(5000) { rule.onAllNodesWithText(photos.last().name).fetchSemanticsNodes().isNotEmpty() }
         settle()
-        rule.waitUntil(5000) { batches.isNotEmpty() }
+        val thumbnail = rule.onNodeWithContentDescription(tr(R.string.thumbnail_named, photos.last().name))
+        rule.waitUntil(5000) { thumbnail.isDisplayed() }
         assertEquals(listOf(photos), batches)
-        rule.onNodeWithContentDescription(tr(R.string.thumbnail_named, photos.last().name)).assertIsDisplayed()
+        thumbnail.assertIsDisplayed()
         rule.onNodeWithText(photos.last().name).performClick()
         rule.waitUntil(5000) { rule.onAllNodesWithContentDescription(tr(R.string.close_preview)).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription(tr(R.string.close_preview)).performClick()
