@@ -1,6 +1,10 @@
 package com.flitkin.bridge
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -16,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -162,8 +167,9 @@ internal fun FolderWorkspace(
     val current = opened?.let { selected -> peers.firstOrNull { it.peer.pin == selected.peer.pin && it.peer.route == selected.peer.route } }
     LaunchedEffect(current) { if (current == null) opened = null }
     SideEffect {
-        session.summaries.keys.retainAll(pins.toSet())
-        session.folded.keys.retainAll(pins.toSet())
+        val activePins = pins.toSet()
+        session.summaries.keys.retainAll(activePins)
+        session.folded.keys.removeAll { it !in activePins && !session.memory.isFolded(it) }
     }
     fun manage(action: FolderAction) {
         if (!showingLocal) memory.select(action.pin)
@@ -246,18 +252,22 @@ internal fun FolderWorkspace(
         val checking = browsing || pendingFavorites > 0
         FileSources(state, peers, session, snapshot.rows.values.flatMap { it.grants }, search, enable, send, read,
             close = { search = false }, favorites = {
+                val total = pendingFavorites + favorites.size
                 val minHeight = when {
                     !checking -> 0.dp
                     session.favoriteHeight >= 0 -> with(LocalDensity.current) { session.favoriteHeight.toDp() }
+                    pendingFavorites > 0 && !session.favoritesExpanded -> 48.dp + favoriteSectionGap
                     pendingFavorites > 0 -> {
-                        val slots = minOf(3, pendingFavorites + favorites.size)
-                        48.dp + 64.dp * slots + DividerDefaults.Thickness * (slots - 1)
+                        val slots = minOf(3, total)
+                        val footer = if (total > 3) favoriteFooterHeight + DividerDefaults.Thickness else 0.dp
+                        48.dp + 64.dp * slots + DividerDefaults.Thickness * (slots - 1) + footer + favoriteSectionGap
                     }
                     else -> 0.dp
                 }
                 Column(Modifier.heightIn(min = minHeight).onSizeChanged { session.favoriteHeight = it.height }) {
                     if (!browsing) key(favorites.isEmpty()) {
-                        SharedFavorites(favorites, pendingFavorites, minHeight) { item, start ->
+                        SharedFavorites(favorites, pendingFavorites, minHeight, session.favoritesExpanded,
+                            toggle = { session.favoritesExpanded = !session.favoritesExpanded }) { item, start ->
                             memory.select(item.peer.pin)
                             opened = OpenFolder(item.peer, item.root, item.route, start)
                         }
@@ -269,11 +279,29 @@ internal fun FolderWorkspace(
                     IconButton({ search = true }) {
                         Icon(painterResource(R.drawable.ic_search), tr(R.string.search_all_files))
                     }
-                    TextButton(onClick = { session.showingLocal = true },
+                    if (showRowIcons) Surface(
+                        onClick = { session.showingLocal = true },
+                        shape = CircleShape,
+                        color = folderContainerColor,
+                        contentColor = folderColor
+                    ) {
+                        Row(
+                            Modifier.heightIn(min = 36.dp).padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(tr(R.string.my_shares), style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium, maxLines = 1)
+                            Icon(painterResource(R.drawable.chevron), null,
+                                Modifier.padding(start = 2.dp).size(15.dp).rotate(-90f))
+                        }
+                    } else TextButton(
+                        onClick = { session.showingLocal = true },
                         colors = ButtonDefaults.textButtonColors(contentColor = folderColor),
-                        contentPadding = PaddingValues(start = 6.dp)) {
+                        contentPadding = PaddingValues(start = 6.dp)
+                    ) {
                         Text(tr(R.string.my_shares))
-                        Icon(painterResource(R.drawable.chevron), null, Modifier.padding(start = 4.dp).size(16.dp).rotate(-90f))
+                        Icon(painterResource(R.drawable.chevron), null,
+                            Modifier.padding(start = 4.dp).size(16.dp).rotate(-90f))
                     }
                 }
                 if (opened == null) {
@@ -284,13 +312,24 @@ internal fun FolderWorkspace(
             }) {
             item("devices") {
                 FolderGroupTitle(tr(R.string.other_devices), peers.size, session.devicesExpanded,
-                    Modifier.fillMaxWidth()) { session.devicesExpanded = !session.devicesExpanded }
+                    Modifier.fillMaxWidth(), icon = R.drawable.ic_devices) {
+                    session.devicesExpanded = !session.devicesExpanded
+                }
             }
             if (!session.devicesExpanded) return@FileSources
             if (peers.isEmpty()) item("no-peers") {
-                HeaderRow(Modifier.fillMaxWidth().padding(start = 6.dp), leading = {
-                    Text(tr(R.string.no_trusted_devices), style = MaterialTheme.typography.bodyMedium)
-                }) { TextButton(home) { Text(tr(R.string.go_to_devices)) } }
+                val colors = MaterialTheme.colorScheme
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.surfaceContainer,
+                    border = BorderStroke(0.75.dp, colors.outlineVariant)
+                ) {
+                    HeaderRow(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), leading = {
+                        Text(tr(R.string.no_trusted_devices), style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant)
+                    }) { TextButton(home) { Text(tr(R.string.go_to_devices)) } }
+                }
             }
             itemsIndexed(displayed, key = { _, device -> device.peer.pin }) { index, device ->
                 val pin = device.peer.pin
@@ -298,9 +337,9 @@ internal fun FolderWorkspace(
                     state.enabled, session, read, paused = browsing)
                 CompositionLocalProvider(LocalFolderPalette provides device.peer.folderPalette) {
                     FolderDetails(device, state, local[pin], remote, enable,
-                        expanded = session.folded[pin] != true,
-                        toggle = { if (session.folded.remove(pin) == null) session.folded[pin] = true },
-                        refresh = { session.folded.remove(pin); memory.select(pin); remote.refresh() },
+                        expanded = !session.isDeviceFolded(pin),
+                        toggle = { session.toggleDeviceFolded(pin) },
+                        refresh = { session.setDeviceFolded(pin, false); memory.select(pin); remote.refresh() },
                         open = { item ->
                             memory.select(pin)
                             opened = OpenFolder(device.peer, item, remote.roots?.route)
@@ -488,6 +527,8 @@ private fun rememberRemote(device: PeerStatus, present: Boolean, enabled: Boolea
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val suspended by rememberUpdatedState(paused)
+    val currentFavorites by rememberUpdatedState(favorites)
+    val hasFavorites = favorites.isNotEmpty()
     suspend fun load(refreshing: Boolean = false) {
         if (!refreshing) {
             remote.loading = true
@@ -518,18 +559,18 @@ private fun rememberRemote(device: PeerStatus, present: Boolean, enabled: Boolea
             remote.error = (e as? FolderError)?.detail ?: msg(R.string.shared_read_failed)
         } finally { remote.loading = false }
     }
-    LaunchedEffect(remote, remote.revision, favorites, lifecycle) {
+    LaunchedEffect(remote, remote.revision, hasFavorites, lifecycle) {
         if (!enabled || !present) session.summaries.remove(peer.pin)
         if (!enabled) return@LaunchedEffect
         if (!available && remote.revision == 0) {
             snapshotFlow { available }.first { it }
         }
         if (suspended) snapshotFlow { suspended }.first { !it }
-        if (favorites.isEmpty()) load() else lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        if (!hasFavorites) load() else lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             try {
                 load()
                 while (isActive && present && remote.roots?.items?.any { root ->
-                    root.access != FolderAccess.DROP && favorites.any { it.grant == root.id }
+                    root.access != FolderAccess.DROP && currentFavorites.any { it.grant == root.id }
                 } == true) {
                     delay(FOLDER_ACCESS_CHECK_MS)
                     load(refreshing = true)
@@ -556,18 +597,23 @@ private val PeerStatus.folderStatus get() = when {
     else -> tr(R.string.offline)
 }
 
-private val folderRowIndent @Composable get() = if (showRowIcons) 12.dp else 8.dp
-private val folderIconWidth = 30.dp
+internal val folderRowIndent @Composable get() = if (showRowIcons) 12.dp else 8.dp
+internal val folderIconWidth = 30.dp
 internal val folderDividerStart @Composable get() = if (showRowIcons) folderRowIndent + folderIconWidth + 10.dp else folderRowIndent
 
 @Composable
-internal fun FolderGroupTitle(title: String, count: Int, expanded: Boolean, modifier: Modifier = Modifier, toggle: () -> Unit) {
+internal fun FolderGroupTitle(
+    title: String, count: Int, expanded: Boolean, modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null, iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    toggle: () -> Unit
+) {
     Row(modifier.semantics {
         heading()
         stateDescription = tr(if (expanded) R.string.expanded else R.string.collapsed)
     }.clickable(role = Role.Button, onClickLabel = tr(if (expanded) R.string.collapse else R.string.expand),
         onClick = toggle).heightIn(min = 48.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (icon != null && showRowIcons) Icon(painterResource(icon), null, Modifier.size(18.dp), tint = iconTint)
         Text(title, Modifier.weight(1f, fill = false),
             style = if (showRowIcons) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall)
         if (count > 0) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -580,7 +626,8 @@ internal fun FolderGroupTitle(title: String, count: Int, expanded: Boolean, modi
 
 @Composable
 private fun FoldArrow(expanded: Boolean) {
-    Icon(painterResource(R.drawable.chevron), null, Modifier.size(16.dp).rotate(if (expanded) 180f else 0f),
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, tween(200), label = "Fold arrow")
+    Icon(painterResource(R.drawable.chevron), null, Modifier.size(16.dp).rotate(rotation),
         tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -596,9 +643,10 @@ private fun FolderDetails(device: PeerStatus, state: BridgeState, local: LocalFo
     }
     val compact = state.enabled && !device.online && !device.canSend && !remote.loading &&
         remote.summary == null && remote.error == null
-    val background = if (compact) colors.background else colors.surface
+    val background = if (compact) colors.surfaceContainer else colors.surface
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = background,
-        contentColor = if (compact) colors.onSurfaceVariant else colors.onSurface) {
+        contentColor = if (compact) colors.onSurfaceVariant else colors.onSurface,
+        border = if (compact) BorderStroke(0.75.dp, colors.outlineVariant) else null) {
         Column {
             Box {
                 Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(start = folderRowIndent, top = 4.dp, bottom = 4.dp),
@@ -615,8 +663,14 @@ private fun FolderDetails(device: PeerStatus, state: BridgeState, local: LocalFo
                         if (showRowIcons) DeviceBadge(device, background, size = 36.dp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             DeviceTitle(device, compact = true, fontWeight = FontWeight.SemiBold)
-                            Text(if (compact) tr(R.string.offline_manage) else device.folderStatus,
-                                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            val statusText = when {
+                                compact -> tr(R.string.offline_manage)
+                                !expanded && labels.isNotEmpty() -> tr(
+                                    R.string.detail_pair, device.folderStatus, qty(R.plurals.folder_count, labels.size)
+                                )
+                                else -> device.folderStatus
+                            }
+                            Text(statusText, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
                         if (!compact) FoldArrow(expanded)
                     }

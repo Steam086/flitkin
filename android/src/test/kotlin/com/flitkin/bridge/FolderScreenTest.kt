@@ -604,4 +604,67 @@ class FolderScreenTest {
             SemanticsActions.GetTextLayoutResult) { it(layout) }
         assertEquals(1, layout.single().lineCount)
     }
+
+    @Test fun foldStatesPersistAcrossSessionsAndForgetRemovedDevices() {
+        peers = devices.take(2)
+        var currentSession by mutableStateOf(session)
+        rule.setContent {
+            BridgeTheme {
+                if (visible) BridgeViewport { toolbar ->
+                    Column(Modifier.fillMaxSize()) {
+                        FolderWorkspace(state, peers, currentSession, {}, {}, presence) { peer ->
+                            calls += peer.pin
+                            FolderPage(HistoryValue.LAN.stored, listOf(
+                                FolderItem("one", "${peer.name} docs", -1, 0, FolderAccess.ADD),
+                                FolderItem("two", "${peer.name} photos", -1, 0)
+                            ))
+                        }
+                    }
+                    BridgeToolbar(BridgePage.Folders, 0, {}, {}, toolbar)
+                }
+            }
+        }
+        rule.onNodeWithText("${a.name} docs").assertIsDisplayed()
+        rule.onNodeWithText(a.name).performClick()
+        rule.onNodeWithText("${a.name} docs").assertDoesNotExist()
+        rule.onNodeWithText(
+            tr(R.string.detail_pair, tr(R.string.connected_by, tr(R.string.lan)), qty(R.plurals.folder_count, 2))
+        ).assertIsDisplayed()
+        rule.onNodeWithText(tr(R.string.local_folders)).performClick()
+        rule.onNodeWithText(tr(R.string.local_folders_hint)).assertDoesNotExist()
+        rule.onNodeWithText(tr(R.string.other_devices)).performClick()
+        rule.onNodeWithText(a.name).assertDoesNotExist()
+
+        rule.runOnIdle {
+            visible = false
+            currentSession = FolderSession(app)
+        }
+        rule.waitForIdle()
+        assertFalse(currentSession.localExpanded)
+        assertFalse(currentSession.devicesExpanded)
+        assertTrue(currentSession.isDeviceFolded(a.pin))
+        assertFalse(currentSession.isDeviceFolded(b.pin))
+
+        rule.runOnIdle { visible = true }
+        rule.onNodeWithText(tr(R.string.local_folders_hint)).assertDoesNotExist()
+        rule.onNodeWithText(a.name).assertDoesNotExist()
+        rule.onNodeWithText(tr(R.string.other_devices)).performClick()
+        rule.onNodeWithText("${b.name} docs").assertIsDisplayed()
+        rule.onNodeWithText("${a.name} docs").assertDoesNotExist()
+
+        Computers.savePair(app, a.pin, a.name, false, InetAddress.getLoopbackAddress(), null, true)
+        Computers.savePair(app, b.pin, b.name, false, InetAddress.getLoopbackAddress(), null, true)
+        try {
+            currentSession.setDeviceFolded(a.pin, true)
+            currentSession.setDeviceFolded(b.pin, true)
+            Computers.configure(app, a.pin, a.name, null, false)
+            assertFalse(FolderSession(app).isDeviceFolded(a.pin))
+            assertTrue(FolderSession(app).isDeviceFolded(b.pin))
+            Computers.remove(app, b.pin)
+            assertFalse(FolderSession(app).isDeviceFolded(b.pin))
+        } finally {
+            Computers.remove(app, a.pin)
+            Computers.remove(app, b.pin)
+        }
+    }
 }

@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -208,7 +209,8 @@ internal fun FileSources(state: BridgeState, peers: List<PeerStatus>, session: F
             item("local") {
                 favorites()
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    FolderGroupTitle(tr(R.string.local_folders), trees.size, session.localExpanded, Modifier.weight(1f)) {
+                    FolderGroupTitle(tr(R.string.local_folders), trees.size, session.localExpanded,
+                        Modifier.weight(1f), icon = R.drawable.ic_phone) {
                         session.localExpanded = !session.localExpanded
                     }
                     TextButton(::choose, enabled = !choosing && !saving,
@@ -222,14 +224,42 @@ internal fun FileSources(state: BridgeState, peers: List<PeerStatus>, session: F
                 }
                 if (!session.localExpanded) return@item
                 if (trees.isEmpty() && (roots != null || session.trees != null)) {
-                    Text(tr(R.string.local_folders_hint), Modifier.padding(horizontal = 6.dp),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val colors = MaterialTheme.colorScheme
+                    if (showRowIcons) Surface(
+                        Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = colors.surfaceContainer,
+                        border = BorderStroke(0.75.dp, colors.outlineVariant)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(20.dp),
+                                tint = colors.onSurfaceVariant)
+                            Text(
+                                tr(R.string.local_folders_hint),
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                    } else Text(
+                        tr(R.string.local_folders_hint),
+                        Modifier.padding(horizontal = 6.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
                 }
                 if (trees.isNotEmpty()) Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                     Column {
                         trees.forEachIndexed { index, tree ->
                             val name = tree.folderName()
-                            if (index != 0) HorizontalDivider(Modifier.padding(start = folderDividerStart))
+                            if (index != 0) HorizontalDivider(
+                                Modifier.padding(start = folderDividerStart),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
                             val enabled = !saving && roots != null
                             DirectoryRow(name, access = null, enabled = enabled, onLongClick = { options = tree }, detail = {
                                 Text(Destination.storageParentLabel(tree), style = MaterialTheme.typography.bodySmall,
