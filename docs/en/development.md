@@ -72,6 +72,16 @@ Keep the same benchmark files on both revisions. On macOS and Linux, the ZIP ben
 - `BenchmarkFolderSort` compares the original comparator with precomputed keys on the same 10,000 rows in memory. Include `Index` when evaluating the first sort. `Size` and `Time` reuse ascending name order to break ties.
 - `BenchmarkMediaCacheHit` repeatedly accesses the least recently used entry in a cache of 12 or 1,024 entries. It times lookup and reordering alone. Serving a thumbnail still requires file and permission checks.
 
+On Linux, run the directory and cover checks below. To exercise the NTFS3 driver, set `TMPDIR` to a writable directory on an `ntfs3` mount. Check the filesystem type logged by `TestProviderDirectorySnapshot` (`0x7366746e` for NTFS3). A FUSE mount exercises the fallback instead.
+
+```sh
+(cd desktop && go test -race -count=1 -v -run '^Test(DirectorySnapshotVersionFence|DirectoryTreeSameBatchChange|DirectoryVerificationScope|DirectoryCoarseClock|ProviderDirectorySnapshot|LinuxCache|ThumbnailLinuxExistingCover)' ./internal/core)
+(cd desktop && go test -run '^$' -bench '^BenchmarkScanBaseline$/(BrowseFirst|SortedNew|Stream|FindChild)$' -benchmem -benchtime=1x -count=6 ./internal/core)
+(cd desktop && go test -run '^$' -bench '^BenchmarkLinuxCachedCover$' -benchmem -benchtime=300ms -count=6 ./internal/core)
+```
+
+Each scan benchmark measures the first request against 10,000 files with a fresh application cache. The OS page cache may be warm. The cover benchmark reads a synthetic 256 × 256 freedesktop PNG and encodes a JPEG. It excludes video probing and frame extraction.
+
 Measure background interface checks on the same set of interfaces. `BenchmarkNetworkMonitor` compares one shared poll with independent LAN checks per peer and advertiser, plus two Tailscale checks when peers are present. It measures enumeration, not whole-daemon CPU or pairing latency.
 
 ```sh

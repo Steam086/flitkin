@@ -72,6 +72,16 @@ python3 -B -m unittest discover -s scripts/tests
 - `BenchmarkFolderSort` 用内存中的同一批 10,000 条记录比较原有比较器与预计算排序键。评估首次排序时应计入 `Index` 的开销。`Size` 和 `Time` 在大小或时间相同时复用名称升序。
 - `BenchmarkMediaCacheHit` 在 12 项或 1,024 项缓存中反复访问最久未使用的一项，仅测量查找和更新顺序的开销。实际返回缩略图时仍需复核文件和访问权限。
 
+在 Linux 上运行以下目录和封面检查。验证 NTFS3 驱动时，将 `TMPDIR` 设为 `ntfs3` 挂载卷上的可写目录，核对 `TestProviderDirectorySnapshot` 输出的文件系统类型是否为 `0x7366746e`。FUSE 挂载卷会走回退路径。
+
+```sh
+(cd desktop && go test -race -count=1 -v -run '^Test(DirectorySnapshotVersionFence|DirectoryTreeSameBatchChange|DirectoryVerificationScope|DirectoryCoarseClock|ProviderDirectorySnapshot|LinuxCache|ThumbnailLinuxExistingCover)' ./internal/core)
+(cd desktop && go test -run '^$' -bench '^BenchmarkScanBaseline$/(BrowseFirst|SortedNew|Stream|FindChild)$' -benchmem -benchtime=1x -count=6 ./internal/core)
+(cd desktop && go test -run '^$' -bench '^BenchmarkLinuxCachedCover$' -benchmem -benchtime=300ms -count=6 ./internal/core)
+```
+
+每个扫描基准都在应用缓存为空时测量包含 10,000 个文件的目录的首次请求。系统页缓存可能已经预热。封面基准读取合成的 256 × 256 freedesktop PNG 并编码为 JPEG，不含视频探测或抽帧。
+
 在相同的网卡环境下测试后台网络检查。`BenchmarkNetworkMonitor` 将一轮共享扫描与广播服务和各设备分别检查局域网的方式对比；有设备时，后者还包含两次 Tailscale 检查。它衡量的是枚举开销，不代表整个后台服务的 CPU 占用或配对延迟。
 
 ```sh
