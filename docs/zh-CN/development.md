@@ -60,6 +60,18 @@ python3 -B -m unittest discover -s scripts/tests
 (cd android && FLITKIN_SEEK_BENCH=1 FLITKIN_SEEK_SAMPLES=10 ./gradlew testDebugUnitTest --tests '*StreamSeekBenchmarkTest' --rerun)
 ```
 
+对比两个版本时使用相同的基准测试文件。在 macOS 或 Linux 上运行 ZIP 基准时，临时目录至少需要 256 MiB 可用空间。
+
+```sh
+(cd desktop && go test ./internal/files -run '^$' -bench '^BenchmarkArchiveBuild$/^Folders$' -benchmem -benchtime=5x -count=5)
+(cd desktop && go test ./internal/core -run '^$' -bench '^BenchmarkFolderSort$/^10000$/^mixed$' -benchmem -benchtime=150ms -count=5)
+(cd desktop && go test ./internal/core -run '^$' -bench '^BenchmarkMediaCacheHit$' -benchmem -benchtime=150ms -count=5)
+```
+
+- `Folders` 在同一任务中打包 100 个各含一个文件的目录。同时比较每个任务的内存分配量和耗时。各任务独立持有缓冲区和压缩器。
+- `BenchmarkFolderSort` 用内存中的同一批 10,000 条记录比较原有比较器与预计算排序键。评估首次排序时应计入 `Index` 的开销。`Size` 和 `Time` 在大小或时间相同时复用名称升序。
+- `BenchmarkMediaCacheHit` 在 12 项或 1,024 项缓存中反复访问最久未使用的一项，仅测量查找和更新顺序的开销。实际返回缩略图时仍需复核文件和访问权限。
+
 在相同的网卡环境下测试后台网络检查。`BenchmarkNetworkMonitor` 将一轮共享扫描与广播服务和各设备分别检查局域网的方式对比；有设备时，后者还包含两次 Tailscale 检查。它衡量的是枚举开销，不代表整个后台服务的 CPU 占用或配对延迟。
 
 ```sh

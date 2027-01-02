@@ -60,6 +60,18 @@ Use the same hardware, filesystem and fixture for both revisions. Report cold an
 (cd android && FLITKIN_SEEK_BENCH=1 FLITKIN_SEEK_SAMPLES=10 ./gradlew testDebugUnitTest --tests '*StreamSeekBenchmarkTest' --rerun)
 ```
 
+Keep the same benchmark files on both revisions. On macOS and Linux, the ZIP benchmark needs 256 MiB free in the temporary directory.
+
+```sh
+(cd desktop && go test ./internal/files -run '^$' -bench '^BenchmarkArchiveBuild$/^Folders$' -benchmem -benchtime=5x -count=5)
+(cd desktop && go test ./internal/core -run '^$' -bench '^BenchmarkFolderSort$/^10000$/^mixed$' -benchmem -benchtime=150ms -count=5)
+(cd desktop && go test ./internal/core -run '^$' -bench '^BenchmarkMediaCacheHit$' -benchmem -benchtime=150ms -count=5)
+```
+
+- `Folders` packs 100 single-file directories in one task. Compare allocated bytes per task alongside elapsed time. Each task owns its buffer and compressor.
+- `BenchmarkFolderSort` compares the original comparator with precomputed keys on the same 10,000 rows in memory. Include `Index` when evaluating the first sort. `Size` and `Time` reuse ascending name order to break ties.
+- `BenchmarkMediaCacheHit` repeatedly accesses the least recently used entry in a cache of 12 or 1,024 entries. It times lookup and reordering alone. Serving a thumbnail still requires file and permission checks.
+
 Measure background interface checks on the same set of interfaces. `BenchmarkNetworkMonitor` compares one shared poll with independent LAN checks per peer and advertiser, plus two Tailscale checks when peers are present. It measures enumeration, not whole-daemon CPU or pairing latency.
 
 ```sh

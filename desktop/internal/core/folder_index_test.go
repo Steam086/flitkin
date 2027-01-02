@@ -159,7 +159,7 @@ func TestSortedQueryBoundsAndNaturalNames(t *testing.T) {
 		}
 	}
 	for _, pair := range [][2]string{{"a2", "a02"}, {"照片9", "照片10"}, {strings.Repeat("9", 100), "1" + strings.Repeat("0", 100)}} {
-		if naturalName(pair[0], pair[1]) >= 0 || naturalName(pair[1], pair[0]) <= 0 {
+		if naturalKey(pair[0]) >= naturalKey(pair[1]) {
 			t.Fatal(pair)
 		}
 	}

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"flitkin/internal/files"
 )
 
 const (
@@ -54,10 +56,6 @@ type directoryKey struct {
 	pin, grant, parent, handle string
 	tail                       bool
 }
-type indexRow struct {
-	directoryRow
-	folded string
-}
 type folderIndex struct {
 	key    directoryKey
 	token  string
@@ -71,87 +69,128 @@ type folderIndex struct {
 	orders map[listOrder][]int32
 }
 
-func digitEnd(s string) int {
-	i := 0
-	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-		i++
+// Only ASCII digits form runs, so lowercasing cannot grow a run past the name limit.
+const _ byte = files.MaxNameBytes
+
+// Numeric runs sort by significant length, digits, then leading zero count.
+// Keep the first byte in '0'..'9' so punctuation and UTF-8 retain their order.
+func naturalKey(s string) string {
+	var buf [2 * files.MaxNameBytes]byte
+	key := buf[:0]
+	start := 0
+	for i := 0; i < len(s); {
+		if s[i]-'0' > 9 {
+			i++
+			continue
+		}
+		key = append(key, s[start:i]...)
+		first := i
+		for i < len(s) && s[i] == '0' {
+			i++
+		}
+		digits := i
+		for i < len(s) && s[i]-'0' <= 9 {
+			i++
+		}
+		n, zeros := i-digits, digits-first
+		key = append(key, '0'+byte(min(n, 9)))
+		if n >= 9 {
+			key = append(key, byte(n))
+		}
+		// The last digit has a padding bit, avoiding a count byte on unpadded runs.
+		if n > 0 {
+			key = append(key, s[digits:i-1]...)
+			key = append(key, 2*s[i-1]+byte(min(zeros, 1)))
+		}
+		if zeros > 0 {
+			key = append(key, byte(zeros))
+		}
+		start = i
 	}
-	return i
+	if start == 0 {
+		return s
+	}
+	return string(append(key, s[start:]...))
 }
 
-func naturalName(a, b string) int {
-	for len(a) > 0 && len(b) > 0 {
-		i, j := digitEnd(a), digitEnd(b)
-		if i > 0 && j > 0 {
-			x, y := strings.TrimLeft(a[:i], "0"), strings.TrimLeft(b[:j], "0")
-			if d := cmp.Compare(len(x), len(y)); d != 0 {
-				return d
-			}
-			if d := strings.Compare(x, y); d != 0 {
-				return d
-			}
-			if i != j {
-				return cmp.Compare(i, j)
-			}
-			a, b = a[i:], b[j:]
-		} else {
-			if a[0] != b[0] {
-				return cmp.Compare(a[0], b[0])
-			}
-			a, b = a[1:], b[1:]
-		}
-	}
-	return cmp.Compare(len(a), len(b))
-}
-
-func (o listOrder) compare(a, b indexRow) int {
-	if o&8 != 0 && a.info.IsDir() != b.info.IsDir() {
-		if a.info.IsDir() {
-			return -1
-		}
-		return 1
-	}
-	var d int
-	switch o & 3 {
-	case 0:
-		d = naturalName(a.folded, b.folded)
-	case 1:
-		if a.info.IsDir() != b.info.IsDir() {
-			if a.info.IsDir() {
-				return 1
-			}
-			return -1
-		}
-		if !a.info.IsDir() {
-			d = cmp.Compare(a.info.Size(), b.info.Size())
-		}
-	case 2:
-		x, y := a.info.ModTime().UnixMilli(), b.info.ModTime().UnixMilli()
-		if (x > 0) != (y > 0) {
-			if x > 0 {
-				return -1
-			}
-			return 1
-		}
-		if x > 0 {
-			d = cmp.Compare(x, y)
-		}
-	}
-	if d != 0 {
-		if o&4 != 0 {
+func (idx *folderIndex) compareNames(i, j int32, descending bool) int {
+	if d := strings.Compare(idx.folded[i], idx.folded[j]); d != 0 {
+		if descending {
 			return -d
 		}
 		return d
 	}
-	if o&3 != 0 {
-		if d = naturalName(a.folded, b.folded); d != 0 {
-			return d
-		}
-	}
-	if d = strings.Compare(a.name, b.name); d != 0 {
+	a, b := idx.data.row(int(i)), idx.data.row(int(j))
+	if d := strings.Compare(a.name, b.name); d != 0 {
 		return d
 	}
 	return strings.Compare(a.info.Name(), b.info.Name())
+}
+
+type folderSortKey struct {
+	value int64
+	rank  int32
+	group byte
+}
+
+func (idx *folderIndex) sortIDs(order listOrder) []int32 {
+	ids := make([]int32, idx.data.count)
+	for i := range ids {
+		ids[i] = int32(i)
+	}
+	if order&3 == 0 && order&8 == 0 {
+		slices.SortFunc(ids, func(i, j int32) int { return idx.compareNames(i, j, order&4 != 0) })
+		return ids
+	}
+	keys := make([]folderSortKey, len(ids))
+	for i := range keys {
+		info := idx.data.row(i).info
+		k := &keys[i]
+		// The low bit places unknown times last within each directory group.
+		if order&8 != 0 && !info.IsDir() {
+			k.group = 2
+		}
+		switch order & 3 {
+		case 1:
+			if !info.IsDir() {
+				k.value = info.Size()
+			} else if order&8 == 0 {
+				k.group = 1
+			}
+		case 2:
+			if ms := info.ModTime().UnixMilli(); ms > 0 {
+				k.value = ms
+			} else {
+				k.group++
+			}
+		}
+	}
+	// Secondary names always ascend, including for descending size and time.
+	ascending := idx.orders[0]
+	ranked := order&3 != 0 && ascending != nil
+	if ranked {
+		copy(ids, ascending)
+		for rank, i := range ascending {
+			keys[i].rank = int32(rank)
+		}
+	}
+	slices.SortFunc(ids, func(i, j int32) int {
+		a, b := keys[i], keys[j]
+		if a.group != b.group {
+			return cmp.Compare(a.group, b.group)
+		}
+		if a.value != b.value {
+			if order&4 != 0 {
+				return cmp.Compare(b.value, a.value)
+			}
+			return cmp.Compare(a.value, b.value)
+		}
+		if ranked {
+			return cmp.Compare(a.rank, b.rank)
+		}
+		return idx.compareNames(i, j, order&7 == 4)
+	})
+	return ids
 }
 
 func (idx *folderIndex) sorted(order listOrder, scan *scanRequest) []int32 {
@@ -162,13 +201,7 @@ func (idx *folderIndex) sorted(order listOrder, scan *scanRequest) []int32 {
 		return ids
 	}
 	start := time.Now()
-	ids := make([]int32, idx.data.count)
-	for i := range ids {
-		ids[i] = int32(i)
-	}
-	slices.SortFunc(ids, func(i, j int32) int {
-		return order.compare(indexRow{idx.data.row(int(i)), idx.folded[i]}, indexRow{idx.data.row(int(j)), idx.folded[j]})
-	})
+	ids := idx.sortIDs(order)
 	scan.SortNS = uint64(time.Since(start))
 	scan.sorted = true
 	idx.orders[order] = ids
@@ -194,13 +227,15 @@ func scanDirectory(ctx context.Context, root *os.Root, key directoryKey, scan *s
 	}
 	add := func(row directoryRow) error {
 		folded := strings.ToLower(row.name)
+		// Keep the original admission charge. The fixed allowance covers key
+		// expansion (at most 110 bytes) and all twelve int32 permutations.
 		idx.bytes += 512 + len(row.info.Name()) + len(row.name) + len(folded)
 		if len(idx.folded) >= directoryLimit || idx.bytes > 8<<20 {
 			scan.entryLimit = len(idx.folded) >= directoryLimit
 			scan.memoryLimit = idx.bytes > 8<<20
 			return errIndexLimit
 		}
-		idx.folded = append(idx.folded, folded)
+		idx.folded = append(idx.folded, naturalKey(folded))
 		return nil
 	}
 	defer scan.endWalk(scan.startWalk())
