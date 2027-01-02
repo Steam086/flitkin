@@ -42,7 +42,7 @@ tasks.withType<Test>().configureEach {
 
 dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
-    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.zxing:core:3.6.0")
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.compose.material3:material3:1.5.0")
     implementation("androidx.activity:activity-compose:1.12.4")
