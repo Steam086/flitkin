@@ -421,6 +421,11 @@ class FileSourcesTest {
         localPhoto()
         FolderDisplay(grid = true).save(app)
         browseNotes()
+        fun waitForThumbnail() {
+            val item = FolderItem("", docs.name, docs.bytes.size.toLong(), docs.modified)
+            val key = ThumbnailDirectory("local", "/Notes", docs.root).key(item)
+            rule.waitUntil(5000) { session.localThumbnails.get(key) != null }
+        }
         fun resume() {
             rule.runOnIdle { lifecycle.currentState = Lifecycle.State.CREATED }
             rule.waitForIdle()
@@ -430,9 +435,8 @@ class FileSourcesTest {
             rule.mainClock.advanceTimeBy(500)
             rule.waitForIdle()
         }
-        rule.mainClock.advanceTimeBy(500)
-        rule.waitUntil(5000) { docs.opens == 1 }
-        rule.waitForIdle()
+        waitForThumbnail()
+        assertEquals(1, docs.opens)
         val readAgain = CountDownLatch(1)
         docs.onScan = { readAgain.countDown() }
         resume()
@@ -440,7 +444,7 @@ class FileSourcesTest {
         assertEquals(1, docs.opens)
         docs.modified++
         resume()
-        rule.waitUntil(5000) { docs.opens >= 2 }
+        waitForThumbnail()
         assertEquals(2, docs.opens)
     }
 
