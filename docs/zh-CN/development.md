@@ -72,6 +72,13 @@ python3 -B -m unittest discover -s scripts/tests
 - `BenchmarkFolderSort` 用内存中的同一批 10,000 条记录比较原有比较器与预计算排序键。评估首次排序时应计入 `Index` 的开销。`Size` 和 `Time` 在大小或时间相同时复用名称升序。
 - `BenchmarkMediaCacheHit` 在 12 项或 1,024 项缓存中反复访问最久未使用的一项，仅测量查找和更新顺序的开销。实际返回缩略图时仍需复核文件和访问权限。
 
+在相同的文件系统和 CPU 限制下比较搜索性能。索引基准在内存中构建 10 万个文件和 100 个目录的索引，`MiB/retained` 估算垃圾回收后保留的堆内存。提供端基准分别创建 1 万和 10 万个临时文件，通过内存连接测量请求耗时。`First` 在每次请求前清空搜索索引和目录快照缓存，系统页缓存可能已经预热。`Refresh` 重建搜索索引，可能复用目录快照。其余查询命中搜索索引缓存。`MiB/index-est` 是缓存预算的估算值。
+
+```sh
+(cd desktop && go test -race -count=1 -run '^Test(Provider|Search|LiveSearch|Ranking)' ./internal/core)
+(cd desktop && GOMAXPROCS=4 go test -run '^$' -bench '^BenchmarkProvider(Index|Search)$' -benchmem -benchtime=5x -count=6 ./internal/core)
+```
+
 在 Linux 上运行以下目录和封面检查。验证 NTFS3 驱动时，将 `TMPDIR` 设为 `ntfs3` 挂载卷上的可写目录，核对 `TestProviderDirectorySnapshot` 输出的文件系统类型是否为 `0x7366746e`。FUSE 挂载卷会走回退路径。
 
 ```sh

@@ -72,6 +72,13 @@ Keep the same benchmark files on both revisions. On macOS and Linux, the ZIP ben
 - `BenchmarkFolderSort` compares the original comparator with precomputed keys on the same 10,000 rows in memory. Include `Index` when evaluating the first sort. `Size` and `Time` reuse ascending name order to break ties.
 - `BenchmarkMediaCacheHit` repeatedly accesses the least recently used entry in a cache of 12 or 1,024 entries. It times lookup and reordering alone. Serving a thumbnail still requires file and permission checks.
 
+Measure search on the same filesystem and with the same CPU limit. The index benchmark builds 100,000 file entries and 100 directories in memory. `MiB/retained` estimates the live heap after garbage collection. The provider benchmark creates 10,000 and 100,000 temporary files, then times requests over an in-memory connection. `First` clears both application caches before each request. The OS page cache may be warm. `Refresh` rebuilds the search index and can reuse directory snapshots. The remaining queries use the cached index. `MiB/index-est` is the cache budget estimate.
+
+```sh
+(cd desktop && go test -race -count=1 -run '^Test(Provider|Search|LiveSearch|Ranking)' ./internal/core)
+(cd desktop && GOMAXPROCS=4 go test -run '^$' -bench '^BenchmarkProvider(Index|Search)$' -benchmem -benchtime=5x -count=6 ./internal/core)
+```
+
 On Linux, run the directory and cover checks below. To exercise the NTFS3 driver, set `TMPDIR` to a writable directory on an `ntfs3` mount. Check the filesystem type logged by `TestProviderDirectorySnapshot` (`0x7366746e` for NTFS3). A FUSE mount exercises the fallback instead.
 
 ```sh
