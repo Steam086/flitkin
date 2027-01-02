@@ -4,6 +4,7 @@ package core
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,6 +15,54 @@ import (
 
 func TestMediaCacheWithinOneClockTick(t *testing.T) {
 	synctest.Test(t, TestMediaCacheRebindsAndRechecksEachItem)
+}
+
+func BenchmarkMediaCacheHit(b *testing.B) {
+	for _, n := range []int{thumbnailCount, mediaCacheEntries} {
+		b.Run(fmt.Sprintf("entries=%d", n), func(b *testing.B) {
+			var cache mediaCache
+			keys := make([]mediaKey, n)
+			frame := mediaResult{jpeg: make([]byte, 8<<10)}
+			for i := range keys {
+				keys[i] = mediaKey{pin: "peer", grant: "photos", ext: "jpg", version: mediaVersion{size: int64(i + 1)}}
+				cache.put(keys[i], frame)
+			}
+			b.ReportAllocs()
+			i := 0
+			for b.Loop() {
+				if _, ok := cache.get(keys[i]); !ok {
+					b.Fatal("lost cached thumbnail")
+				}
+				i = (i + 1) % n
+			}
+		})
+	}
+}
+
+func TestMediaCachePrunePreservesOtherPeerRecency(t *testing.T) {
+	var cache mediaCache
+	keys := make([]mediaKey, mediaCacheEntries+2)
+	frame := mediaResult{jpeg: []byte{1}}
+	for i := range keys {
+		keys[i] = mediaKey{pin: "remaining", version: mediaVersion{size: int64(i + 1)}}
+	}
+	keys[2].pin = "revoked"
+	for _, k := range keys[:mediaCacheEntries] {
+		cache.put(k, frame)
+	}
+	cache.get(keys[0])
+	cache.prune("revoked")
+	for _, k := range keys[mediaCacheEntries:] {
+		cache.put(k, frame)
+	}
+	for i, k := range keys {
+		if _, hit := cache.get(k); hit != (i != 1 && i != 2) {
+			t.Fatalf("entry %d hit=%v", i, hit)
+		}
+	}
+	if cache.size != mediaCacheEntries {
+		t.Fatalf("wrong byte count %d", cache.size)
+	}
 }
 
 func TestMediaCacheRebindsAndRechecksEachItem(t *testing.T) {

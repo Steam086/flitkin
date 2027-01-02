@@ -113,7 +113,7 @@ func (d *desktop) receiveClipboard(ctx context.Context, c net.Conn, p device, si
 	}
 	write := d.writeClipboard
 	if picture {
-		png, err := files.ClipboardPNG(body, nil)
+		png, err := normalizeClipboardPNG(body, false)
 		if err != nil {
 			c.Write([]byte{3})
 			return err

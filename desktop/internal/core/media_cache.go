@@ -2,7 +2,7 @@ package core
 
 import (
 	"bytes"
-	"slices"
+	"container/list"
 )
 
 const (
@@ -24,19 +24,23 @@ type cachedMedia struct {
 
 // Protected by pairs. A hit never replaces opening and rechecking the listed file.
 type mediaCache struct {
-	entries []cachedMedia
+	entries map[mediaKey]*list.Element
+	recency list.List
 	size    int
 }
 
 func (c *mediaCache) get(key mediaKey) (mediaResult, bool) {
-	for i, entry := range slices.Backward(c.entries) {
-		if entry.key == key {
-			copy(c.entries[i:], c.entries[i+1:])
-			c.entries[len(c.entries)-1] = entry
-			return entry.result, true
-		}
+	if e := c.entries[key]; e != nil {
+		c.recency.MoveToBack(e)
+		return e.Value.(cachedMedia).result, true
 	}
 	return mediaResult{}, false
+}
+
+func (c *mediaCache) remove(e *list.Element) {
+	entry := c.recency.Remove(e).(cachedMedia)
+	c.size -= len(entry.result.jpeg)
+	delete(c.entries, entry.key)
 }
 
 func (c *mediaCache) put(key mediaKey, result mediaResult) {
@@ -47,20 +51,20 @@ func (c *mediaCache) put(key mediaKey, result mediaResult) {
 		return
 	}
 	for len(c.entries) >= mediaCacheEntries || c.size+len(result.jpeg) > mediaCacheBytes {
-		c.size -= len(c.entries[0].result.jpeg)
-		c.entries = slices.Delete(c.entries, 0, 1)
+		c.remove(c.recency.Front())
+	}
+	if c.entries == nil {
+		c.entries = make(map[mediaKey]*list.Element)
 	}
 	result.jpeg = bytes.Clone(result.jpeg)
-	c.entries = append(c.entries, cachedMedia{key, result})
+	c.entries[key] = c.recency.PushBack(cachedMedia{key, result})
 	c.size += len(result.jpeg)
 }
 
 func (c *mediaCache) prune(pin string) {
-	c.entries = slices.DeleteFunc(c.entries, func(entry cachedMedia) bool {
-		if entry.key.pin != pin {
-			return false
+	for key, e := range c.entries {
+		if key.pin == pin {
+			c.remove(e)
 		}
-		c.size -= len(entry.result.jpeg)
-		return true
-	})
+	}
 }

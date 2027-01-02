@@ -126,12 +126,12 @@ func (r *directoryRead) verifyNames(ctx context.Context) bool {
 	d := r.snapshot.data
 	i := 0
 	for ctx.Err() == nil {
-		entries, err := r.scan.readDir(dir)
-		for _, entry := range entries {
-			if strings.HasPrefix(entry.Name(), ".") {
+		names, err := r.scan.readNames(dir)
+		for _, name := range names {
+			if strings.HasPrefix(name, ".") {
 				continue
 			}
-			if i >= d.count || d.row(i).info.Name() != entry.Name() {
+			if i >= d.count || d.row(i).info.Name() != name {
 				return false
 			}
 			i++

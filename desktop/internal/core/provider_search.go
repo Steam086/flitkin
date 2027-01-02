@@ -91,6 +91,7 @@ func (d *desktop) retainSearch(key directoryKey, root string, idx *searchIndex) 
 func indexSharedTree(ctx context.Context, root *os.Root, base string, scan *scanRequest, idx *searchIndex) error {
 	fold := cases.Fold()
 	var paths [streamDepth + 2]string
+	paths[0] = "/"
 	var names [streamDepth + 1]map[string]bool
 	names[0] = map[string]bool{}
 	return walkSharedTree(ctx, root, base, scan, func(depth int, name string, info os.FileInfo) error {
@@ -98,11 +99,10 @@ func indexSharedTree(ctx context.Context, root *os.Root, base string, scan *scan
 			return errManifest
 		}
 		names[depth][name] = true
-		path := paths[depth] + "/" + name
 		size := info.Size()
 		if info.IsDir() {
 			size = -1
-			paths[depth+1] = path
+			paths[depth+1] = paths[depth] + name + "/"
 			if depth < streamDepth {
 				names[depth+1] = map[string]bool{}
 			}
@@ -110,7 +110,7 @@ func indexSharedTree(ctx context.Context, root *os.Root, base string, scan *scan
 		if idx.weight() >= providerBudget {
 			return errSearchLimit
 		}
-		if err := idx.add(api.RemoteMatch{Path: path, Size: size, Modified: info.ModTime().UnixMilli()}, fold); err != nil {
+		if err := idx.addName("", paths[depth], name, size, info.ModTime().UnixMilli(), fold); err != nil {
 			return err
 		}
 		if idx.count%128 == 0 && scanContended() {
@@ -127,6 +127,15 @@ func (d *desktop) serveSearch(parent context.Context, c net.Conn, root *os.Root,
 	defer cancel(nil)
 	c.SetDeadline(time.Now().Add(40 * time.Second))
 	go watchScan(c, cancel)
+	data, err := d.searchReply(ctx, root, key, q, scan)
+	if err != nil {
+		return err
+	}
+	return scan.complete(ctx, c, data)
+}
+
+// Keep the index and ranking out of the potentially blocking network write.
+func (d *desktop) searchReply(ctx context.Context, root *os.Root, key directoryKey, q searchRequest, scan *scanRequest) ([]byte, error) {
 	d.pairs.Lock()
 	cache := &d.browser.searches
 	if q.refresh {
@@ -142,7 +151,7 @@ func (d *desktop) serveSearch(parent context.Context, c net.Conn, root *os.Root,
 	}
 	d.pairs.Unlock()
 	if !scan.acquire(ctx) {
-		return ctx.Err()
+		return nil, ctx.Err()
 	}
 	defer func() {
 		if !scan.slot.IsZero() {
@@ -161,7 +170,7 @@ func (d *desktop) serveSearch(parent context.Context, c net.Conn, root *os.Root,
 			partial = 1
 		} else if err != nil {
 			scan.fail(ctx, err)
-			return err
+			return nil, err
 		}
 		d.pairs.Lock()
 		if partial == 0 && idx.weight() <= providerBudget && epoch == cache.epoch && ctx.Err() == nil {
@@ -172,27 +181,39 @@ func (d *desktop) serveSearch(parent context.Context, c net.Conn, root *os.Root,
 	rank := newRanking(q.needle)
 	for rank.scanned < idx.count {
 		if err := ctx.Err(); err != nil {
-			return err
+			return nil, err
 		}
 		rank.advance(idx, min(idx.count, rank.scanned+chunkSize))
 		if scanContended() {
 			if err := scan.rotate(ctx); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
 	scan.release()
-	var page api.FolderPage
-	rank.page(&page, false)
-	scan.rows = len(page.Matches)
-	data := binary.BigEndian.AppendUint32([]byte{providerSearch, partial}, uint32(idx.count))
-	data = binary.BigEndian.AppendUint32(data, uint32(rank.total))
-	data = binary.BigEndian.AppendUint16(data, uint16(scan.rows))
-	for _, m := range page.Matches {
-		data = binary.BigEndian.AppendUint16(data, uint16(len(m.Path)))
-		data = append(data, m.Path...)
-		data = binary.BigEndian.AppendUint64(data, uint64(m.Size))
-		data = binary.BigEndian.AppendUint64(data, uint64(m.Modified))
+	scan.rows = len(rank.hits)
+	return rank.encodeProviderReply(idx.count, partial), nil
+}
+
+// The provider consumes the heap once. Live searches still need it for later edits.
+func (r *ranking) encodeProviderReply(count int, partial byte) []byte {
+	slices.SortFunc(r.hits, compareHit)
+	size := 12
+	for _, h := range r.hits {
+		size += 18 + len(h.row.parent) + len(h.row.raw)
 	}
-	return scan.complete(ctx, c, data)
+	data := make([]byte, 0, size)
+	data = append(data, providerSearch, partial)
+	data = binary.BigEndian.AppendUint32(data, uint32(count))
+	data = binary.BigEndian.AppendUint32(data, uint32(r.total))
+	data = binary.BigEndian.AppendUint16(data, uint16(len(r.hits)))
+	for _, h := range r.hits {
+		row := h.row
+		data = binary.BigEndian.AppendUint16(data, uint16(len(row.parent)+len(row.raw)))
+		data = append(data, row.parent...)
+		data = append(data, row.raw...)
+		data = binary.BigEndian.AppendUint64(data, uint64(row.size))
+		data = binary.BigEndian.AppendUint64(data, uint64(row.modified))
+	}
+	return data
 }

@@ -13,7 +13,6 @@ import (
 
 	cs "flitkin/internal/clipsync"
 	"flitkin/internal/diag"
-	"flitkin/internal/files"
 )
 
 func clipClock() int64 {
@@ -242,7 +241,7 @@ func readWayland(ctx context.Context, pipe *os.File, kind byte) clipEvent {
 		return clipEvent{}
 	}
 	if kind == cs.Image {
-		body, err = files.ClipboardPNG(body, nil)
+		body, err = normalizeClipboardPNG(body, false)
 	}
 	if err != nil || !cs.Content(kind, body) {
 		return clipEvent{}
