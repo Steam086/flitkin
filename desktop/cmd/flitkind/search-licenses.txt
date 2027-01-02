@@ -1,4 +1,4 @@
-github.com/junegunn/fzf@v0.75.0
+github.com/junegunn/fzf@v0.77.0
 
 The MIT License (MIT)
 

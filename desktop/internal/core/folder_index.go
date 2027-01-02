@@ -65,6 +65,7 @@ type folderIndex struct {
 	epoch  uint64
 	bytes  int
 	last   time.Time
+	use    uint64
 	mu     sync.Mutex
 	orders map[listOrder][]int32
 }
@@ -292,6 +293,8 @@ func (d *desktop) retainIndex(idx *folderIndex) {
 		b.snapshots.Created++
 		b.snapshots.Bytes += idx.bytes
 	}
+	b.indexUse++
+	idx.use = b.indexUse
 	idx.last = time.Now()
 	b.indices[idx.token] = idx
 	for {
@@ -299,7 +302,7 @@ func (d *desktop) retainIndex(idx *folderIndex) {
 		total := 0
 		for _, v := range b.indices {
 			total += v.bytes
-			if oldest == nil || v.last.Before(oldest.last) {
+			if oldest == nil || v.use < oldest.use {
 				oldest = v
 			}
 		}

@@ -6,6 +6,9 @@ updates:
       interval: weekly
   - package-ecosystem: gomod
     directory: /desktop
+    groups:
+      go-modules:
+        patterns: ["*"]
     schedule:
       interval: weekly
   - package-ecosystem: gradle

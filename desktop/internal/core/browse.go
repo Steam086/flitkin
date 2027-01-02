@@ -39,6 +39,7 @@ type folderBrowser struct {
 	handles   api.HandleStats
 	snapshots api.SnapshotInventory
 	indices   map[string]*folderIndex
+	indexUse  uint64
 	expiry    *time.Timer
 	entries   map[string][]folderEntry
 	active    map[*folderRequest]bool

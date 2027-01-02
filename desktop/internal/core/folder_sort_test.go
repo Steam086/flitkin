@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/text/unicode/norm"
@@ -275,4 +276,24 @@ func TestFolderSortConcurrentEviction(t *testing.T) {
 	if d.browser.indices[idx.token] != nil || d.browser.snapshots.Evicted != 1 || idx.data.refs != 0 {
 		t.Fatal("expected oldest index to be evicted and unpinned")
 	}
+}
+
+func TestFolderIndexRecencyWithinOneTick(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := &desktop{}
+		defer d.browser.shutdown()
+		retain := func(i int) {
+			d.retainIndex(&folderIndex{token: fmt.Sprint(i), data: &directoryData{}})
+		}
+		for i := range 32 {
+			retain(i)
+		}
+		d.retainIndex(d.browser.indices["0"])
+		for i := 1; i <= 31; i++ {
+			retain(31 + i)
+			if d.browser.indices[fmt.Sprint(i)] != nil || d.browser.indices["0"] == nil {
+				t.Fatalf("expected index %d to be evicted and refreshed index 0 to remain", i)
+			}
+		}
+	})
 }

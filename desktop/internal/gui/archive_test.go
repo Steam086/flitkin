@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	fileops "flitkin/internal/files"
+	"flitkin/internal/i18n"
 )
 
 func ignoreProgress(fileops.PackProgress) {}
@@ -371,7 +372,17 @@ func TestFolderShareDownload(t *testing.T) {
 	if !bytes.Equal([]byte(body), want) {
 		t.Fatal("downloaded ZIP differs")
 	}
-	waitClosed(t, s.share)
+	// The final HTTP flush precedes the server's asynchronous shutdown.
+	deadline := time.Now().Add(time.Second)
+	for shareListening(t, s.share) {
+		if time.Now().After(deadline) {
+			t.Fatal("still listening after download")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if st := s.share.snapshot(); st.Result != i18n.Wire("share.done") || st.Complete != len(files) {
+		t.Fatalf("share closed with result %q and %d completed files", st.Result, st.Complete)
+	}
 	v.Frame()
 	assertEmpty(t, s.session)
 	if !fileops.Regular(filepath.Join(dir, "README.md")) {

@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.drawToBitmap
 import org.robolectric.shadows.ShadowDialog
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
@@ -1005,6 +1005,11 @@ class FolderBrowserTest {
         val released = CompletableDeferred<Unit>()
         val overlap = CompletableDeferred<Unit>()
         rule.setContent {
+            LaunchedEffect(Unit) {
+                val uiThread = Thread.currentThread()
+                released.await()
+                assertSame("scan completion resumed UI work off thread", uiThread, Thread.currentThread())
+            }
             BridgeTheme {
                 FolderBrowser(peer, true, root, {}, readPage = { _, _ -> page },
                     readSearch = { id, _, _ ->
@@ -1056,8 +1061,10 @@ class FolderBrowserTest {
         rule.onNode(hasSetTextAction()).performTextInput("sample")
         for (index in listOf(0, 1, 0)) {
             val item = reports[index]
-            rule.waitUntil(5000) { rule.onAllNodesWithText(item.name).fetchSemanticsNodes().isNotEmpty() }
-            rule.onNodeWithText("/" + children[index].name).performClick()
+            val path = hasText("/" + children[index].name) and hasClickAction() and isEnabled()
+            rule.waitUntil(5000) { rule.onAllNodes(path).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithText(item.name).assertIsDisplayed()
+            rule.onNode(path).performClick()
             settle()
             val notice = tr(R.string.located, item.name)
             rule.waitUntil(5000) { rule.onAllNodesWithText(notice).fetchSemanticsNodes().isNotEmpty() }

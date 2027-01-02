@@ -184,11 +184,21 @@ func TestCampusSelection(t *testing.T) {
 	}
 }
 
-func waitClosed(t *testing.T, sh *webShare) {
+func shareListening(t *testing.T, sh *webShare) bool {
+	t.Helper()
 	u, err := url.Parse(sh.link())
 	must(t, err)
-	if c, e := net.DialTimeout("tcp", u.Host, time.Second); e == nil {
-		c.Close()
+	c, err := net.DialTimeout("tcp", u.Host, time.Second)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
+}
+
+func waitClosed(t *testing.T, sh *webShare) {
+	t.Helper()
+	if shareListening(t, sh) {
 		t.Fatal("still listening")
 	}
 }
