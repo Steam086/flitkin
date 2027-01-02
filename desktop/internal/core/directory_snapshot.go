@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -165,15 +166,30 @@ func (r *directoryRead) enumerate(ctx context.Context, depth int, sorted bool, v
 				return err
 			}
 		}
-		children, err := scan.readDir(r.dir)
+		var names []string
+		var children []os.DirEntry
+		var err error
+		if runtime.GOOS == "linux" {
+			// ReadDir on an os.Root eagerly stats every entry, even beyond the requested page.
+			names, err = scan.readNames(r.dir)
+		} else {
+			children, err = r.dir.ReadDir(pageSize)
+			scan.ReadDirs++
+			scan.Entries += uint64(len(children))
+		}
 		if err != nil && !errors.Is(err, io.EOF) {
 			return err
 		}
-		for _, child := range children {
+		for i := range len(names) + len(children) {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			raw := child.Name()
+			var raw string
+			if runtime.GOOS == "linux" {
+				raw = names[i]
+			} else {
+				raw = children[i].Name()
+			}
 			info, e := r.root.Lstat(raw)
 			scan.lstat(e, false)
 			if e != nil || !files.Shareable(info) {

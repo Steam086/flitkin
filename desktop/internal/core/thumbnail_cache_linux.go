@@ -56,11 +56,18 @@ func (d *thumbnailDecoder) cachedLinuxCover(ctx context.Context, f *os.File, key
 		if img == nil || ctx.Err() != nil {
 			continue
 		}
-		if d.useMovieCover(ctx, scaleThumbnailWith(img, d.variant.limit().edge, draw.ApproxBiLinear)) {
+		if d.useMovieCover(ctx, cachedCoverPixels(img, d.variant.limit().edge)) {
 			return true
 		}
 	}
 	return false
+}
+
+func cachedCoverPixels(img image.Image, edge int) *image.RGBA {
+	if rgba, ok := img.(*image.RGBA); ok && max(rgba.Rect.Dx(), rgba.Rect.Dy()) <= edge && rgba.Opaque() {
+		return rgba
+	}
+	return scaleThumbnailWith(img, edge, draw.ApproxBiLinear)
 }
 
 func readCachedPNG(path, uri string, key movieKey) image.Image {
@@ -75,17 +82,20 @@ func readCachedPNG(path, uri string, key movieKey) image.Image {
 	file := os.NewFile(uintptr(fd), path)
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 || info.Size() > limit {
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 || info.Size() <= 0 || info.Size() > limit {
 		return nil
 	}
 	stat := info.Sys().(*syscall.Stat_t)
 	if stat.Uid != uint32(os.Geteuid()) || stat.Nlink != 1 || info.ModTime().Before(time.Unix(key.ctime.Sec, key.ctime.Nsec)) {
 		return nil
 	}
-	data, err := io.ReadAll(io.LimitReader(file, limit+1))
-	if err != nil || int64(len(data)) != info.Size() {
+	// Require EOF at the checked size, including when the file grows during the read.
+	data := make([]byte, info.Size()+1)
+	n, err := io.ReadFull(file, data)
+	if err != io.ErrUnexpectedEOF || int64(n) != info.Size() {
 		return nil
 	}
+	data = data[:n]
 	cfg, err := png.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width > 1024 || cfg.Height > 1024 || !matchesThumbnail(data, uri, key) {
 		return nil

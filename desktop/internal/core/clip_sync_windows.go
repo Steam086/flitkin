@@ -8,7 +8,6 @@ import (
 	"unsafe"
 
 	cs "flitkin/internal/clipsync"
-	"flitkin/internal/files"
 )
 
 var (
@@ -87,21 +86,11 @@ func winRead(mask byte) (ev clipEvent) {
 	}
 	if mask&cs.Image != 0 {
 		b := winBytes(winFormat("PNG"), cs.Limit)
+		var dib []byte
 		if b == nil {
-			dib := winBytes(8, 64<<20)
-			u := binary.LittleEndian
-			if len(dib) < 40 || u.Uint32(dib) != 40 || u.Uint32(dib[16:]) != 0 || u.Uint32(dib[32:]) != 0 {
-				return
-			}
-			if depth := u.Uint16(dib[14:]); depth != 24 && depth != 32 {
-				return
-			}
-			b = append(make([]byte, 14), dib...)
-			copy(b, "BM")
-			u.PutUint32(b[2:], uint32(len(b)))
-			u.PutUint32(b[10:], 54)
+			dib = winBytes(8, 64<<20)
 		}
-		if png, err := files.ClipboardPNG(b, nil); err == nil {
+		if png, err := windowsClipboardImage(b, dib); err == nil {
 			ev.format, ev.body = cs.Image, png
 		}
 	}

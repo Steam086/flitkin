@@ -15,6 +15,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const macPNGInput = 3
+
 func systemClipboard(ctx context.Context, body []byte) error {
 	return macClipboard(ctx, body)
 }
@@ -51,7 +53,8 @@ func clipPipe(ctx context.Context, send func(clipEvent), args ...string) {
 		report("inspect", err)
 		return
 	}
-	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(exe), "FlitKinClipboard"), args...)
+	// Request raw candidates only on the pipe that validates them before delivery.
+	cmd := exec.CommandContext(ctx, filepath.Join(filepath.Dir(exe), "FlitKinClipboard"), append([]string{"--validate-png"}, args...)...)
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
 		report("helper_pipe", err)
@@ -88,6 +91,12 @@ func clipPipe(ctx context.Context, send func(clipEvent), args ...string) {
 		if _, err = io.ReadFull(pipe, body); err != nil {
 			report("read_body", err)
 			return
+		}
+		if b[8] == macPNGInput {
+			if png, _ := reusableClipboardPNG(body, false); png == nil || ctx.Err() != nil {
+				continue
+			}
+			b[8] = cs.Image
 		}
 		send(clipEvent{binary.BigEndian.Uint64(b[:]), b[8], body, b[8] == 255})
 	}

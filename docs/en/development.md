@@ -60,6 +60,42 @@ Use the same hardware, filesystem and fixture for both revisions. Report cold an
 (cd android && FLITKIN_SEEK_BENCH=1 FLITKIN_SEEK_SAMPLES=10 ./gradlew testDebugUnitTest --tests '*StreamSeekBenchmarkTest' --rerun)
 ```
 
+Keep the same benchmark files on both revisions. On macOS and Linux, the ZIP benchmark needs 256 MiB free in the temporary directory.
+
+```sh
+(cd desktop && go test ./internal/files -run '^$' -bench '^BenchmarkArchiveBuild$/^Folders$' -benchmem -benchtime=5x -count=5)
+(cd desktop && go test ./internal/core -run '^$' -bench '^BenchmarkFolderSort$/^10000$/^mixed$' -benchmem -benchtime=150ms -count=5)
+(cd desktop && go test ./internal/core -run '^$' -bench '^BenchmarkMediaCacheHit$' -benchmem -benchtime=150ms -count=5)
+```
+
+- `Folders` packs 100 single-file directories in one task. Compare allocated bytes per task alongside elapsed time. Each task owns its buffer and compressor.
+- `BenchmarkFolderSort` compares the original comparator with precomputed keys on the same 10,000 rows in memory. Include `Index` when evaluating the first sort. `Size` and `Time` reuse ascending name order to break ties.
+- `BenchmarkMediaCacheHit` repeatedly accesses the least recently used entry in a cache of 12 or 1,024 entries. It times lookup and reordering alone. Serving a thumbnail still requires file and permission checks.
+
+Measure search on the same filesystem and with the same CPU limit. The index benchmark builds 100,000 file entries and 100 directories in memory. `MiB/retained` estimates the live heap after garbage collection. The provider benchmark creates 10,000 and 100,000 temporary files, then times requests over an in-memory connection. `First` clears both application caches before each request. The OS page cache may be warm. `Refresh` rebuilds the search index and can reuse directory snapshots. The remaining queries use the cached index. `MiB/index-est` is the cache budget estimate.
+
+```sh
+(cd desktop && go test -race -count=1 -run '^Test(Provider|Search|LiveSearch|Ranking)' ./internal/core)
+(cd desktop && GOMAXPROCS=4 go test -run '^$' -bench '^BenchmarkProvider(Index|Search)$' -benchmem -benchtime=5x -count=6 ./internal/core)
+```
+
+On Linux, run the directory and cover checks below. To exercise the NTFS3 driver, set `TMPDIR` to a writable directory on an `ntfs3` mount. Check the filesystem type logged by `TestProviderDirectorySnapshot` (`0x7366746e` for NTFS3). A FUSE mount exercises the fallback instead.
+
+```sh
+(cd desktop && go test -race -count=1 -v -run '^Test(DirectorySnapshotVersionFence|DirectoryTreeSameBatchChange|DirectoryVerificationScope|DirectoryCoarseClock|ProviderDirectorySnapshot|LinuxCache|ThumbnailLinuxExistingCover)' ./internal/core)
+(cd desktop && go test -run '^$' -bench '^BenchmarkScanBaseline$/(BrowseFirst|SortedNew|Stream|FindChild)$' -benchmem -benchtime=1x -count=6 ./internal/core)
+(cd desktop && go test -run '^$' -bench '^BenchmarkLinuxCachedCover$' -benchmem -benchtime=300ms -count=6 ./internal/core)
+```
+
+Each scan benchmark measures the first request against 10,000 files with a fresh application cache. The OS page cache may be warm. The cover benchmark reads a synthetic 256 × 256 freedesktop PNG and encodes a JPEG. It excludes video probing and frame extraction.
+
+The clipboard benchmarks generate their own images. They compare conversion with validated PNG reuse. The Windows benchmark includes CF_DIB encoding and runs on any desktop platform. Neither benchmark accesses the system clipboard.
+
+```sh
+(cd desktop && GOMAXPROCS=4 go test -run '^$' -bench '^Benchmark(Desktop|Windows)ClipboardPNG$' -benchmem -benchtime=2x -count=5 ./internal/core)
+(cd android && ./gradlew testDebugUnitTest --tests '*ClipboardPngTest' --tests '*ClipNoticeTest')
+```
+
 Measure background interface checks on the same set of interfaces. `BenchmarkNetworkMonitor` compares one shared poll with independent LAN checks per peer and advertiser, plus two Tailscale checks when peers are present. It measures enumeration, not whole-daemon CPU or pairing latency.
 
 ```sh

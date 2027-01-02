@@ -18,6 +18,25 @@ func emit(_ version: Int, _ kind: UInt8, _ data: Data = Data()) {
     if !data.isEmpty { FileHandle.standardOutput.write(data) }
 }
 
+// Only the daemon can approve a candidate after checking CRCs and the full zlib stream.
+func pngCandidate(_ data: Data) -> Bool {
+    guard data.count >= 57, data.count <= limit else { return false }
+    return data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Bool in
+        func word(_ offset: Int) -> UInt32 {
+            bytes.loadUnaligned(fromByteOffset: offset, as: UInt32.self).bigEndian
+        }
+        guard word(0) == 0x89504e47, word(4) == 0x0d0a1a0a,
+              word(8) == 13, word(12) == 0x49484452,
+              bytes[24] == 8 || bytes[24] == 16,
+              bytes[25] != 3, bytes[28] == 0 else { return false }
+        var pos = 33
+        while pos + 12 <= bytes.count, word(pos + 4) == 0x49444154 {
+            pos += 12 + Int(word(pos))
+        }
+        return pos > 33 && pos + 12 == bytes.count && word(pos + 4) == 0x49454e44
+    }
+}
+
 func png(_ data: Data) -> Data? {
     guard data.count <= 64 << 20, let source = CGImageSourceCreateWithData(data as CFData, nil),
           let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -41,8 +60,13 @@ func snapshot(_ version: Int, _ mask: Int, automatic: Bool) {
         data = text.data(using: .utf8)
         kind = 1
     } else if mask & 2 != 0, let image = board.data(forType: .png) ?? board.data(forType: .tiff) {
-        data = png(image)
-        kind = 2
+        if args.contains("--validate-png"), pngCandidate(image) {
+            data = image
+            kind = 3
+        } else {
+            data = png(image)
+            kind = 2
+        }
     } else { return }
     if let data, data.count > 0, data.count <= limit, board.changeCount == version {
         emit(version, kind, data)

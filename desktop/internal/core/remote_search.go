@@ -23,19 +23,29 @@ var initFuzzy = sync.OnceFunc(func() { algo.Init("default") })
 
 const searchTTL = api.SearchIndexLifetime
 
+type searchParent struct {
+	grant, parent string
+}
+
 type searchRow struct {
-	grant, parent, raw string
-	size, modified     int64
-	name               string
-	chars              util.Chars
+	*searchParent
+	raw            string
+	size, modified int64
+	name           string
+	chars          util.Chars
+}
+
+type searchChunk struct {
+	masks [chunkSize]uint64
+	rows  [chunkSize]searchRow
 }
 
 type searchIndex struct {
 	pin, route, scope, grant string
 	roots                    []api.FolderItem
-	chunks                   [][]searchRow
+	chunks                   []*searchChunk
 	count                    int
-	lastParent               string
+	lastParent               *searchParent
 	bytes                    int
 	until                    time.Time
 }
@@ -43,32 +53,59 @@ type searchIndex struct {
 const chunkSize = 1024
 
 func (i *searchIndex) add(m api.RemoteMatch, fold cases.Caser) error {
-	if len(m.Path) > 4096 {
+	at := strings.LastIndexByte(m.Path, '/') + 1
+	return i.addName(m.GrantID, m.Path[:at], m.Path[at:], m.Size, m.Modified, fold)
+}
+
+func (i *searchIndex) addName(grant, parent, raw string, size, modified int64, fold cases.Caser) error {
+	if len(parent)+len(raw) > 4096 {
 		return errSearchLimit
 	}
-	at := strings.LastIndexByte(m.Path, '/') + 1
-	parent, raw := m.Path[:at], m.Path[at:]
-	if parent != i.lastParent {
-		i.lastParent = strings.Clone(parent)
+	if i.lastParent == nil || parent != i.lastParent.parent {
+		i.lastParent = &searchParent{grant, strings.Clone(parent)}
 		i.bytes += len(parent)
+	} else if grant != i.lastParent.grant {
+		i.lastParent = &searchParent{grant, i.lastParent.parent}
 	}
 	raw = strings.Clone(raw)
-	name := fold.String(norm.NFC.String(raw))
-	chars := util.ToChars([]byte(name))
+	name, chars := searchName(raw, fold)
 	i.bytes += 208 + len(raw) + len(name) + 4*chars.Length()
 	if i.bytes > searchBudget {
 		return errSearchLimit
 	}
 	if i.count%chunkSize == 0 {
-		i.chunks = append(i.chunks, make([]searchRow, chunkSize))
+		i.chunks = append(i.chunks, new(searchChunk))
 	}
-	n := len(i.chunks) - 1
-	i.chunks[n][i.count%chunkSize] = searchRow{m.GrantID, i.lastParent, raw, m.Size, m.Modified, name, chars}
+	chunk, offset := i.chunks[i.count/chunkSize], i.count%chunkSize
+	chunk.rows[offset] = searchRow{i.lastParent, raw, size, modified, name, chars}
+	// Collisions only admit extra candidates. A missing bit rules out a subsequence.
+	var mask uint64
+	for _, c := range name {
+		mask |= 1 << (c & 63)
+	}
+	chunk.masks[offset] = mask
 	i.count++
 	return nil
 }
 
-func (i *searchIndex) row(n int) *searchRow { return &i.chunks[n/chunkSize][n%chunkSize] }
+func searchName(raw string, fold cases.Caser) (string, util.Chars) {
+	for i := 0; i < len(raw); i++ {
+		if raw[i] >= utf8.RuneSelf {
+			name := fold.String(norm.NFC.String(raw))
+			return name, util.ToChars([]byte(name))
+		}
+	}
+	b := []byte(raw)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + ('a' - 'A')
+		}
+	}
+	chars := util.ToChars(b)
+	return chars.ToString(), chars
+}
+
+func (i *searchIndex) row(n int) *searchRow { return &i.chunks[n/chunkSize].rows[n%chunkSize] }
 
 func (x *searchRow) match() api.RemoteMatch {
 	return api.RemoteMatch{GrantID: x.grant, Path: x.parent + x.raw, Size: x.size, Modified: x.modified}
@@ -90,7 +127,14 @@ func compareHit(a, b hit) int {
 	if x.parent == y.parent {
 		return strings.Compare(x.raw, y.raw)
 	}
-	return strings.Compare(x.parent+x.raw, y.parent+y.raw)
+	// Each non-empty parent ends in '/', which a basename cannot contain.
+	if rest, ok := strings.CutPrefix(y.parent, x.parent); ok {
+		return strings.Compare(x.raw, rest)
+	}
+	if rest, ok := strings.CutPrefix(x.parent, y.parent); ok {
+		return strings.Compare(rest, y.raw)
+	}
+	return strings.Compare(x.parent, y.parent)
 }
 
 type ranking struct {
@@ -104,7 +148,7 @@ type ranking struct {
 
 func newRanking(needle string) *ranking {
 	initFuzzy()
-	return &ranking{pattern: []rune(needle), slab: util.MakeSlab(16<<10, 1024), hits: make([]hit, 0, maxMatches)}
+	return &ranking{pattern: []rune(needle)}
 }
 
 // A live ranking belongs to one append-only index. Extending a query cannot revive a miss.
@@ -127,6 +171,10 @@ func (r *ranking) advance(i *searchIndex, end int) int {
 	if extra := (end+63)/64 - len(r.misses); r.live && extra > 0 {
 		r.misses = append(r.misses, make([]uint64, extra)...)
 	}
+	var required uint64
+	for _, c := range r.pattern {
+		required |= 1 << (c & 63)
+	}
 	scored := 0
 	for r.scanned < end {
 		n := r.scanned
@@ -137,10 +185,18 @@ func (r *ranking) advance(i *searchIndex, end int) int {
 				continue
 			}
 		}
-		row := i.row(n)
 		r.scanned++
 		scored++
-		result, _ := algo.FuzzyMatchV2(true, false, true, &row.chars, r.pattern, false, r.slab)
+		chunk, offset := i.chunks[n/chunkSize], n%chunkSize
+		row := &chunk.rows[offset]
+		result := algo.Result{Start: -1}
+		if chunk.masks[offset]&required == required {
+			if r.slab == nil {
+				r.slab = util.MakeSlab(16<<10, 1024)
+				r.hits = make([]hit, 0, maxMatches)
+			}
+			result, _ = algo.FuzzyMatchV2(true, false, true, &row.chars, r.pattern, false, r.slab)
+		}
 		if result.Start < 0 {
 			if r.live {
 				r.misses[n/64] |= uint64(1) << (n % 64)

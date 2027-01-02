@@ -254,19 +254,19 @@ func BenchmarkThumbnailLinux(b *testing.B) {
 	})
 }
 
-func putLinuxCover(t *testing.T, path string, size int) string {
+func putLinuxCover(t testing.TB, path string, size int) string {
 	t.Helper()
 	info, err := os.Stat(path)
-	must(t, err)
+	scanCheck(t, err)
 	uri := (&url.URL{Scheme: "file", Path: path}).String()
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
 	dir := filepath.Join(cache, "thumbnails", "large")
-	must(t, os.MkdirAll(dir, 0700))
+	scanCheck(t, os.MkdirAll(dir, 0700))
 	name := filepath.Join(dir, fmt.Sprintf("%x.png", md5.Sum([]byte(uri))))
 	makeThumbnailImage(t, name, size, size)
 	data, err := os.ReadFile(name)
-	must(t, err)
+	scanCheck(t, err)
 	var chunks bytes.Buffer
 	for _, text := range []string{
 		"Thumb::URI\x00" + uri,
@@ -274,12 +274,12 @@ func putLinuxCover(t *testing.T, path string, size int) string {
 		fmt.Sprintf("Thumb::Size\x00%d", info.Size()),
 	} {
 		chunk := []byte("tEXt" + text)
-		must(t, binary.Write(&chunks, binary.BigEndian, uint32(len(text))))
+		scanCheck(t, binary.Write(&chunks, binary.BigEndian, uint32(len(text))))
 		chunks.Write(chunk)
-		must(t, binary.Write(&chunks, binary.BigEndian, crc32.ChecksumIEEE(chunk)))
+		scanCheck(t, binary.Write(&chunks, binary.BigEndian, crc32.ChecksumIEEE(chunk)))
 	}
 	png := bytes.Join([][]byte{data[:33], chunks.Bytes(), data[33:]}, nil)
-	must(t, os.WriteFile(name, png, 0600))
+	scanCheck(t, os.WriteFile(name, png, 0600))
 	return name
 }
 

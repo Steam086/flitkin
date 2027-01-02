@@ -336,8 +336,8 @@ func (s *scanRequest) directory(depth int) {
 	s.Directories++
 	s.MaxDepth = max(s.MaxDepth, uint64(depth))
 }
-func (s *scanRequest) readDir(dir *os.File) ([]os.DirEntry, error) {
-	items, err := dir.ReadDir(pageSize)
+func (s *scanRequest) readNames(dir *os.File) ([]string, error) {
+	items, err := dir.Readdirnames(pageSize)
 	s.ReadDirs++
 	s.Entries += uint64(len(items))
 	return items, err

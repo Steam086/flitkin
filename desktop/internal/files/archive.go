@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -262,7 +263,13 @@ func (w zipOutput) Write(data []byte) (int, error) {
 	return n, err
 }
 
-func (a *ArchiveSpec) pack(ctx context.Context, session string, mode PackMode, report func(PackProgress)) (PendingFile, error) {
+// One Build serializes its archives at the same compression level.
+type packBuffers struct {
+	data       []byte
+	compressor *flate.Writer
+}
+
+func (a *ArchiveSpec) pack(ctx context.Context, session string, mode PackMode, buffers *packBuffers, report func(PackProgress)) (PendingFile, error) {
 	var empty PendingFile
 	if session == "" {
 		return empty, i18n.Error("archive.tempFolder")
@@ -301,17 +308,16 @@ func (a *ArchiveSpec) pack(ctx context.Context, session string, mode PackMode, r
 	if mode == SmallZip {
 		level = flate.BestCompression
 	}
-	var compressor *flate.Writer
 	z.RegisterCompressor(zip.Deflate, func(dst io.Writer) (io.WriteCloser, error) {
-		if compressor != nil {
-			compressor.Reset(dst)
-			return compressor, nil
+		if buffers.compressor != nil {
+			buffers.compressor.Reset(dst)
+			return buffers.compressor, nil
 		}
 		var e error
-		compressor, e = flate.NewWriter(dst, level)
-		return compressor, e
+		buffers.compressor, e = flate.NewWriter(dst, level)
+		return buffers.compressor, e
 	})
-	buf := make([]byte, 256<<10)
+	buf := buffers.data
 	for _, e := range a.entries {
 		if err := ctx.Err(); err != nil {
 			return empty, err
@@ -400,14 +406,14 @@ func (e zipSource) store(ctx context.Context, root *os.Root, z *zip.Writer, h *z
 }
 
 func (e zipSource) copy(ctx context.Context, root *os.Root, dst io.Writer, buf []byte, progress func(int)) error {
-	changed := i18n.Error("archive.changed", e.Name)
+	changed := func() error { return i18n.Error("archive.changed", e.Name) }
 	stat, open := Snapshot, os.Open
 	if root != nil {
 		stat, open = root.Lstat, root.Open
 	}
 	before, err := stat(e.Path)
 	if err != nil || !SameSource(e.Info, before) {
-		return changed
+		return changed()
 	}
 	f, err := open(e.Path)
 	if err != nil {
@@ -416,7 +422,7 @@ func (e zipSource) copy(ctx context.Context, root *os.Root, dst io.Writer, buf [
 	defer f.Close()
 	info, err := SourceInfo(f)
 	if err != nil || !SameSource(e.Info, info) {
-		return changed
+		return changed()
 	}
 	for left := info.Size(); left > 0; {
 		if err := ctx.Err(); err != nil {
@@ -434,7 +440,12 @@ func (e zipSource) copy(ctx context.Context, root *os.Root, dst io.Writer, buf [
 	}
 	after, err := SourceInfo(f)
 	if err != nil || !SameSource(e.Info, after) {
-		return changed
+		return changed()
+	}
+	// An open descriptor can outlive a replacement or unlink at the selected path.
+	now, err := stat(e.Path)
+	if err != nil || !SameSource(e.Info, now) {
+		return changed()
 	}
 	return nil
 }
@@ -445,7 +456,8 @@ func SameSource(a, b os.FileInfo) bool {
 
 func (p *PackPlan) Build(ctx context.Context, session string, mode PackMode, merge bool, report func(PackProgress)) ([]PendingFile, error) {
 	specs := append([]ArchiveSpec(nil), p.Folders...)
-	files := p.Loose
+	// Concurrent builds must not append archives into the shared selection.
+	files := slices.Clip(p.Loose)
 	if merge && p.Merged != nil {
 		specs = append(specs, *p.Merged)
 		files = nil
@@ -468,6 +480,7 @@ func (p *PackPlan) Build(ctx context.Context, session string, mode PackMode, mer
 	for _, f := range files {
 		names[strings.ToLower(filepath.Base(f.Path))] = true
 	}
+	buffers := packBuffers{data: make([]byte, 256<<10)}
 	for i, a := range specs {
 		a.Name = uniqueName(a.Name, names)
 		title := fmt.Sprintf("%d / %d  ·  %s", i+1, len(specs), a.Name)
@@ -476,7 +489,7 @@ func (p *PackPlan) Build(ctx context.Context, session string, mode PackMode, mer
 			report(v)
 		}
 		progress(PackProgress{Total: a.Files, Size: a.Size})
-		f, err := a.pack(ctx, session, mode, progress)
+		f, err := a.pack(ctx, session, mode, &buffers, progress)
 		if err != nil {
 			ReleaseZips(files)
 			return nil, i18n.Error("archive.failed", a.Name, err)
