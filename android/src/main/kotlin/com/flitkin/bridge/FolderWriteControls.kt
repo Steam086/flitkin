@@ -3,11 +3,14 @@ package com.flitkin.bridge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,7 +31,7 @@ internal fun FolderWriteControls(peer: Computer, parent: String, title: String, 
     var preparing by remember { mutableStateOf(false) }
     var files by remember { mutableStateOf(emptyList<FolderUpload>()) }
     var confirm by remember { mutableStateOf(false) }
-    var draft by remember { mutableStateOf<String?>(null) }
+    var draft by remember { mutableStateOf<TextFieldState?>(null) }
     val scope = rememberCoroutineScope()
     if (picking) ProtectActivity()
     val picker = rememberLauncherForActivityResult(GrantAwarePicker(ActivityResultContracts.OpenMultipleDocuments())) { selection ->
@@ -57,39 +60,53 @@ internal fun FolderWriteControls(peer: Computer, parent: String, title: String, 
             finally { preparing = false }
         }
     }
-    val button = ButtonDefaults.buttonColors()
-    val text = ButtonDefaults.textButtonColors()
-    val reading = loading && !busy && !preparing && !picking
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button({
-            if (files.isNotEmpty()) confirm = true
-            else {
-                picking = true
-                runCatching { picker.launch(arrayOf("*/*")) }.onFailure {
-                    Diagnostics.warn(LogEvent.FILE_PICKER, it)
-                    picking = false
-                    error(msg(R.string.picker_failed))
+    var menu by remember { mutableStateOf(false) }
+    val ready = !busy && !loading && !preparing && !picking
+    fun upload() {
+        menu = false
+        if (files.isNotEmpty()) confirm = true
+        else {
+            picking = true
+            runCatching { picker.launch(arrayOf("*/*")) }.onFailure {
+                Diagnostics.warn(LogEvent.FILE_PICKER, it)
+                picking = false
+                error(msg(R.string.picker_failed))
+            }
+        }
+    }
+    val label = when {
+        preparing -> if (showRowIcons) tr(R.string.reading_file) else tr(R.string.reading_short)
+        files.isNotEmpty() && !showRowIcons -> tr(R.string.retry_upload)
+        files.isNotEmpty() -> tr(R.string.retry_upload_count, files.size)
+        access == FolderAccess.DROP -> tr(R.string.drop_files)
+        else -> tr(R.string.upload_files)
+    }
+    if (access == FolderAccess.DROP) {
+        Button(::upload, enabled = ready, contentPadding = if (showRowIcons) ButtonDefaults.ContentPadding
+            else PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text(label) }
+    } else {
+        val colors = IconButtonDefaults.iconButtonColors()
+        IconButton({ menu = true }, enabled = ready, colors = if (loading && !busy)
+            colors.copy(disabledContentColor = colors.contentColor) else colors) {
+            when {
+                preparing -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                files.isNotEmpty() -> Icon(painterResource(R.drawable.ic_upload), label)
+                else -> Icon(painterResource(R.drawable.ic_add), tr(R.string.add), Modifier.size(22.dp))
+            }
+        }
+        if (menu && ready) TaskListSheet(title, { menu = false }) {
+            item { SheetActionRow(R.drawable.ic_upload, MaterialTheme.colorScheme.primary, label, onClick = ::upload) }
+            item {
+                SheetActionRow(R.drawable.ic_folder, MaterialTheme.colorScheme.primary, tr(R.string.create_folder)) {
+                    menu = false
+                    draft = TextFieldState()
                 }
             }
-        }, enabled = !busy && !loading && !preparing && !picking,
-            colors = button.whileReading(reading),
-            contentPadding = if (showRowIcons) ButtonDefaults.ContentPadding
-                else PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(when {
-                preparing -> if (showRowIcons) tr(R.string.reading_file) else tr(R.string.reading_short)
-                files.isNotEmpty() && !showRowIcons -> tr(R.string.retry_upload)
-                files.isNotEmpty() -> tr(R.string.retry_upload_count, files.size)
-                access == FolderAccess.DROP -> tr(R.string.drop_files)
-                else -> tr(R.string.upload_files)
-            })
-        }
-        if (access == FolderAccess.ADD) TextButton({ draft = "" }, enabled = !busy && !loading && !preparing,
-            colors = text.whileReading(reading)) {
-            Text(tr(R.string.create_folder))
         }
     }
     val target = tr(R.string.share_target, peer.name, peer.pin.take(12), title)
-    draft?.let { name ->
+    draft?.let { field ->
+        val name = field.text.toString()
         BridgeConfirmDialog(
             onDismiss = { draft = null },
             title = tr(R.string.create_folder),
@@ -106,7 +123,8 @@ internal fun FolderWriteControls(peer: Computer, parent: String, title: String, 
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(target)
-                OutlinedTextField(name, { draft = it }, label = { Text(tr(R.string.folder_name)) }, singleLine = true)
+                OutlinedTextField(field, label = { Text(tr(R.string.folder_name)) },
+                    lineLimits = TextFieldLineLimits.SingleLine)
             }
         }
     }

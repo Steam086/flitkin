@@ -2,6 +2,7 @@ package com.flitkin.bridge
 
 import android.app.Application
 import android.content.Intent
+import android.os.Looper
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -122,6 +123,43 @@ class FolderNotificationTest {
             }
             assertEquals("目录服务正忙", error.message)
             assertFalse(error.invalidated)
+        }
+    }
+
+    @Test fun filesKeepTheOnlineComputerFirstWhileItsInboxRearmsBetweenTabs() {
+        val offline = Computer("offline", "Archive")
+        Computers.savePair(app, offline.pin, offline.name, false, InetAddress.getLoopbackAddress(), null, true)
+        Bridge.updateSession { it.withControls(emptySet()) }
+        fun position(device: Computer) = rule.onNodeWithText(device.name, useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        try {
+            channel(null) {
+                Robolectric.buildActivity(Main::class.java).setup().use {
+                    assertTrue(position(peer).left < position(offline).left)
+                    rule.onNodeWithText(tr(R.string.shared)).performClick()
+                    rule.waitUntil(3000) { peer.pin in Outbox.folderPeers.value }
+                    val before = position(peer)
+                    assertTrue(before.top < position(offline).top)
+                    rule.onNodeWithText(tr(R.string.devices)).performClick()
+                    rule.waitUntil(3000) { peer.pin !in Outbox.folderPeers.value }
+                    assertTrue(peer.pin in Outbox.folderPresence.value)
+                    assertFalse(peer.pin in Outbox.ready.value)
+                    assertTrue(position(peer).left < position(offline).left)
+                    rule.onNodeWithContentDescription(tr(R.string.send_to_named, peer.name)).assertDoesNotExist()
+                    rule.onNodeWithText(tr(R.string.shared)).performClick()
+                    rule.onNodeWithText(tr(R.string.connected_by, tr(R.string.lan))).assertIsDisplayed()
+                    rule.onNodeWithText(tr(R.string.offline_manage)).assertIsDisplayed()
+                    assertEquals(before, position(peer))
+                    assertTrue(position(peer).top < position(offline).top)
+                    shadowOf(Looper.getMainLooper()).idleFor(1_100, TimeUnit.MILLISECONDS)
+                    assertFalse(peer.pin in Outbox.folderPresence.value)
+                    rule.onAllNodesWithText(tr(R.string.offline_manage)).assertCountEquals(2)
+                    rule.onNodeWithText(tr(R.string.devices)).performClick()
+                    assertTrue(position(offline).left < position(peer).left)
+                }
+            }
+        } finally {
+            Computers.remove(app, offline.pin)
         }
     }
 
@@ -337,7 +375,10 @@ class FolderNotificationTest {
                         val first = FolderDownloads.tasks.value.single().id
                         val tap = shadowOf(manager.activeNotifications.single { it.tag == first }.notification.contentIntent).savedIntent
                         assertEquals(SHOW_DOWNLOAD, tap.action)
-                        listing(file) { rule.onNodeWithContentDescription(tr(R.string.refresh)).performClick() }
+                        listing(file) {
+                            rule.onNodeWithContentDescription(tr(R.string.folder_actions)).performClick()
+                            rule.onNodeWithText(tr(R.string.refresh)).performClick()
+                        }
                         rule.onNodeWithContentDescription(tr(R.string.back)).performClick()
                         rule.onNodeWithText(tr(R.string.stop_download_title)).assertDoesNotExist()
                         rule.onNodeWithText(tr(R.string.devices)).performClick()
@@ -407,7 +448,7 @@ class FolderNotificationTest {
                 rule.onNodeWithText(tr(R.string.open_file)).assertDoesNotExist()
                 assertSame(notice, inboxFeedback.notice.value)
                 rule.onNodeWithContentDescription(tr(R.string.search_files)).assertIsEnabled()
-                rule.onNodeWithContentDescription(tr(R.string.refresh)).assertIsEnabled()
+                rule.onNodeWithContentDescription(tr(R.string.folder_actions)).assertIsEnabled()
                 rule.onNodeWithContentDescription(tr(R.string.back)).performClick()
                 rule.onNodeWithTag("folder-items").assertDoesNotExist()
                 rule.onNodeWithText(tr(R.string.stop_download_title)).assertDoesNotExist()

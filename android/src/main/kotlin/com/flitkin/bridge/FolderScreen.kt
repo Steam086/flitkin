@@ -178,10 +178,8 @@ internal fun FolderWorkspace(
             if (index >= 0) session.scroll.scrollToItem(index + 2)
         }
     }
-    val lanActive = state.phase == Phase.ONLINE || state.phase == Phase.LISTENING
-    val displayed = if (presence.isEmpty() || !lanActive) peers
-    else peers.map { device ->
-        if (device.peer.pin in presence && device.peer.lanAllowed && device.connectedVia != state.localRoute)
+    val displayed = if (presence.isEmpty()) peers else peers.map { device ->
+        if (state.hasFolderPresence(device.peer, presence) && device.connectedVia != state.localRoute)
             device.copy(online = true, connectedVia = state.localRoute)
         else device
     }

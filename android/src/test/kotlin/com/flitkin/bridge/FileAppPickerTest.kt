@@ -139,7 +139,8 @@ class FileAppPickerTest {
             assertEquals(copy.uri, opened.dataString)
             assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, opened.flags)
             rule.runOnIdle { listed = item.copy(id = "next", modified = item.modified + 1) }
-            rule.onNodeWithContentDescription(tr(R.string.refresh)).performClick()
+            rule.onNodeWithContentDescription(tr(R.string.folder_actions)).performClick()
+            rule.onNodeWithText(tr(R.string.refresh)).performClick()
             rule.mainClock.advanceTimeBy(500)
             rule.onNodeWithText(item.name).assertIsDisplayed()
             badge().assertCountEquals(0)
@@ -148,7 +149,8 @@ class FileAppPickerTest {
             rule.onNodeWithText(tr(R.string.select_download)).performClick()
             rule.onNodeWithContentDescription(tr(R.string.exit_selection)).performClick()
             rule.runOnIdle { listed = item.copy(id = "renewed") }
-            rule.onNodeWithContentDescription(tr(R.string.refresh)).performClick()
+            rule.onNodeWithContentDescription(tr(R.string.folder_actions)).performClick()
+            rule.onNodeWithText(tr(R.string.refresh)).performClick()
             rule.waitUntil(5000) { badge().fetchSemanticsNodes().isNotEmpty() }
             kept.set(false)
             app.contentResolver.notifyChange(copy.receivedFile.location, null)

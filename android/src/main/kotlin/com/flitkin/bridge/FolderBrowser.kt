@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
@@ -378,6 +379,11 @@ internal fun FolderBrowser(peer: Computer, enabled: Boolean, root: FolderItem, o
     @Composable fun streamMenu() {
         if (stream != null) FolderStreamMenu(stream, active = playing != null) { openFile(stream.item, true) }
     }
+    @Composable fun writeControls() {
+        key(here.id) {
+            FolderWriteControls(peer, here.id, here.name, access, busy, loading, { message = it }, ::write)
+        }
+    }
     @Composable fun noticeBar() {
         if (enabled) message?.let { FolderNotice(it.render(), busy) { message = null; highlight = null } }
     }
@@ -554,11 +560,10 @@ internal fun FolderBrowser(peer: Computer, enabled: Boolean, root: FolderItem, o
                 title = if (!selected) shownPath.last().name else if (showRowIcons) tr(R.string.selected_count, selection.size)
                     else tr(R.string.selected_short, selection.size),
                 path = shownPath, up = ::up,
-                subtitle = if (selected) tr(R.string.total_size, selectedSize) else
-                    listOfNotNull(route?.historyLabel(), peer.name).joinToString("  "),
+                subtitle = if (selected) tr(R.string.total_size, selectedSize) else peer.name,
                 access, display, selected, busy || !enabled, loading, ::back,
-                exit = if (!selected && (path.size > 1 || history.fromResult)) close else null,
-                transferring = busy, width = gridWidth,
+                exit = close, transferring = busy, width = gridWidth, route = route?.historyLabel(),
+                addAction = { if (enabled && access == FolderAccess.ADD) writeControls() },
                 refresh = { refresh() },
                 places = if (places == null || current == null && !loading) null else ({
                     onAction()
@@ -604,13 +609,15 @@ internal fun FolderBrowser(peer: Computer, enabled: Boolean, root: FolderItem, o
                 }
             }
             if (mediaIndex == null) noticeBar()
-            if (enabled && access.writable && !selected) key(here.id) {
+            if (enabled && access == FolderAccess.DROP && !selected) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                    FolderWriteControls(peer, here.id, here.name, access, busy, loading, { message = it }, ::write)
-                    if (access == FolderAccess.DROP) Text(tr(R.string.drop_only_notice))
+                    writeControls()
+                    Text(tr(R.string.drop_only_notice))
                 }
             }
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            PullToRefreshBox(isRefreshing = false, onRefresh = { refresh() },
+                modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center,
+                enabled = enabled && !loading && !selected && current != null && !paused) {
                 when {
                     !enabled -> Text(tr(R.string.enable_home))
                     visible != null && visible.window.total > 0 -> {

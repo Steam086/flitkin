@@ -94,16 +94,19 @@ class FolderPlacesUiTest {
             }))
         }
         rule.onNodeWithText(folder.name).performClick()
-        openPlaces()
+        rule.onNodeWithContentDescription(tr(R.string.folder_actions)).performClick()
+        rule.onNodeWithText(tr(R.string.folder_places)).performClick()
         rule.onNodeWithText(tr(R.string.favorite_current_folder)).assertIsDisplayed().performClick()
         rule.onNodeWithContentDescription(tr(R.string.back)).performClick()
         rule.runOnIdle { changed = true }
-        openPlaces()
+        rule.onNodeWithContentDescription(tr(R.string.folder_actions)).performClick()
+        rule.onNodeWithText(tr(R.string.folder_places)).performClick()
         rule.onNodeWithText(tr(R.string.recent_folders)).assertIsDisplayed().performClick()
         rule.onNode(hasText(folder.name) and hasText(tr(R.string.root_directory))).performScrollTo().performClick()
         rule.waitUntil(5000) { rule.onAllNodesWithText("New.txt").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText(report.name).assertDoesNotExist()
-        openPlaces()
+        rule.onNodeWithContentDescription(tr(R.string.folder_actions)).performClick()
+        rule.onNodeWithText(tr(R.string.folder_places)).performClick()
         rule.onNodeWithText(tr(R.string.unfavorite_current_folder)).assertIsDisplayed().performClick()
         rule.onNodeWithText(tr(R.string.folder_favorite_removed)).assertIsDisplayed()
         assertTrue(saved().favorites.isEmpty())

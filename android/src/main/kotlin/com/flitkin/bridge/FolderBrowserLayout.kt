@@ -2,8 +2,6 @@ package com.flitkin.bridge
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,9 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -90,9 +85,9 @@ internal fun BrowserDisplaySheet(display: FolderDisplay, layout: FolderGrid, scr
 }
 
 @Composable
-private fun FolderTopBar(back: () -> Unit, label: String, selecting: Boolean = false, tall: Boolean = false,
+private fun FolderTopBar(back: () -> Unit, label: String, selecting: Boolean = false,
                          content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = if (tall) 76.dp else 56.dp)
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
         .padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(back) { Icon(painterResource(if (selecting) R.drawable.ic_close else R.drawable.ic_back), label) }
         content()
@@ -115,114 +110,110 @@ internal fun FolderFileBar(name: String, close: () -> Unit, label: String, posit
 internal fun FolderBrowserHeader(
     title: String, path: List<FolderLocation>, up: (Int) -> Unit,
     subtitle: String, access: FolderAccess?, display: FolderDisplay, selecting: Boolean = false,
-    busy: Boolean, loading: Boolean, back: () -> Unit, exit: (() -> Unit)?, transferring: Boolean, width: Dp,
+    busy: Boolean, loading: Boolean, back: () -> Unit, exit: () -> Unit, transferring: Boolean, width: Dp,
+    route: String? = null, addAction: @Composable () -> Unit = {},
     refresh: () -> Unit, showDisplay: () -> Unit, places: (() -> Unit)? = null, search: (() -> Unit)? = null, selectLabel: String = "",
     orderLabel: String = display.order.label, selectPage: () -> Unit = {}, streamAction: @Composable () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
-    val largeType = !showRowIcons
+    val compact = width < 350.dp || !showRowIcons
+    val browsable = access != FolderAccess.DROP
     val local = access == null
-    @Composable fun details(modifier: Modifier = Modifier) {
-        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (!selecting) Surface(shape = RoundedCornerShape(5.dp), color = colors.surfaceContainerHighest) {
-                Text(access?.label ?: tr(if (largeType) R.string.local_folder_badge else R.string.local_folders),
-                    Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                    style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, maxLines = 1)
-            }
-            if (!local) Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = colors.onSurfaceVariant)
-        }
-    }
-    val split = largeType || width < 480.dp
+    val permission = access?.label ?: tr(R.string.local_folder_badge)
+    val details = if (route == null) permission else tr(R.string.detail_pair, permission, route)
+    var location by remember(path, selecting) { mutableStateOf(false) }
+    var menu by remember(selecting) { mutableStateOf(false) }
     val icons = IconButtonDefaults.iconButtonColors()
     val actionColors = if (loading && !busy) icons.copy(disabledContentColor = icons.contentColor) else icons
-    @Composable fun parentButton() {
-        if (!selecting && access != FolderAccess.DROP) {
-            IconButton({ up(path.lastIndex - 1) }, Modifier.size(48.dp), enabled = path.size > 1 && !busy && !loading,
-                colors = if (path.size > 1) actionColors else icons) {
-                Icon(painterResource(R.drawable.ic_back), tr(R.string.parent_folder), Modifier.rotate(90f))
-            }
-        }
-    }
-    @Composable fun actions() {
-        if (access != FolderAccess.DROP) {
-            if (!selecting && (search != null || loading)) IconButton({ search?.invoke() },
-                enabled = !busy && !loading && search != null, colors = actionColors) {
-                Icon(painterResource(R.drawable.ic_search), tr(R.string.search_files))
-            }
-            if (selecting && largeType) IconButton(selectPage, enabled = !busy) {
-                Icon(painterResource(R.drawable.ic_select_all), selectLabel)
-            } else if (selecting) TextButton(selectPage, enabled = !busy, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                Text(selectLabel)
-            } else IconButton(refresh, enabled = !busy && !loading, colors = actionColors) {
-                Icon(painterResource(R.drawable.ic_refresh), tr(R.string.refresh))
-            }
-            FilledTonalIconButton(showDisplay, modifier = Modifier.semantics { stateDescription = tr(R.string.title_and_subtitle, display.summary, orderLabel) }) {
-                Icon(painterResource(if (display.grid) R.drawable.ic_view_grid else R.drawable.ic_view_list),
-                    tr(R.string.view_sort))
-            }
-        }
-    }
-    FolderTopBar(back, tr(if (selecting) R.string.exit_selection else R.string.back), selecting, tall = !split) {
-        if (!split) parentButton()
-        Column(Modifier.weight(1f).padding(end = 4.dp)) {
-            val style = if (local || largeType || path.size > 1) MaterialTheme.typography.titleMedium
-                else MaterialTheme.typography.titleLarge
-            if (selecting || (!local && path.size == 1)) {
-                Text(title, style = style, fontWeight = FontWeight.Medium, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.heightIn(min = 48.dp)
-                        .wrapContentHeight().semantics { heading() })
-            } else key(path) {
-                BoxWithConstraints {
-                    val limit = if (local) Dp.Infinity else maxWidth.coerceAtLeast(48.dp)
-                    val scroll = rememberScrollState()
-                    val edges = if (!local) Modifier else Modifier.drawWithCache {
-                        val clear = colors.background.copy(alpha = 0f)
-                        val fade = 14.dp.toPx()
-                        val left = Brush.horizontalGradient(listOf(colors.background, clear), endX = fade)
-                        val right = Brush.horizontalGradient(listOf(clear, colors.background), startX = size.width - fade)
-                        onDrawWithContent {
-                            drawContent()
-                            if (scroll.canScrollForward) drawRect(left)
-                            if (scroll.canScrollBackward) drawRect(right)
-                        }
-                    }
-                    Row(edges.horizontalScroll(scroll, reverseScrolling = true),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        if (local) Text(subtitle, style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant, maxLines = 1)
-                        path.forEachIndexed { index, location ->
-                            val current = index == path.lastIndex
-                            if (local || index > 0) Icon(painterResource(R.drawable.chevron), null,
-                                Modifier.size(16.dp).rotate(-90f), tint = colors.onSurfaceVariant)
-                            Box(Modifier.widthIn(min = 48.dp, max = limit).heightIn(min = 48.dp)
-                                .then(if (current) Modifier.semantics { heading() }
-                                    else Modifier.clickable(enabled = !transferring && !loading, role = Role.Button) { up(index) })
-                                .padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
-                                Text(location.name, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (current) colors.onSurface else colors.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
-            if (!largeType && !split) details()
+    val ready = !busy && !loading
+    FolderTopBar(back, tr(if (selecting) R.string.exit_selection else R.string.back), selecting) {
+        Row(Modifier.weight(1f).heightIn(min = 48.dp)
+            .then(if (selecting || !browsable) Modifier else Modifier.clickable(
+                enabled = !transferring && !loading, role = Role.Button, onClickLabel = tr(R.string.view_location)
+            ) { location = true })
+            .semantics { heading() }, verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!selecting && browsable) Icon(painterResource(R.drawable.chevron), null, Modifier.padding(start = 4.dp))
         }
         streamAction()
-        if (!selecting && places != null) IconButton(places, enabled = !busy && !loading, colors = actionColors) {
-            Icon(painterResource(R.drawable.ic_favorite), tr(R.string.folder_places))
+        if (!selecting && browsable) {
+            if (!compact && places != null) IconButton(places, enabled = ready, colors = actionColors) {
+                Icon(painterResource(R.drawable.ic_favorite), tr(R.string.folder_places))
+            }
+            if (search != null || loading) IconButton({ search?.invoke() }, enabled = ready && search != null, colors = actionColors) {
+                Icon(painterResource(R.drawable.ic_search), tr(R.string.search_files))
+            }
+            IconButton({ menu = true }) {
+                Icon(painterResource(R.drawable.ic_more), tr(R.string.folder_actions))
+            }
         }
-        if (!split) actions()
-        if (exit != null) IconButton(exit, modifier = Modifier.size(48.dp), enabled = !transferring) {
-            Icon(painterResource(R.drawable.ic_close), tr(if (access == null) R.string.exit_local_folder else R.string.exit_shared_folder))
-        } else if ((local || !split) && !selecting && access != FolderAccess.DROP) Spacer(Modifier.width(48.dp))
     }
-    if (split) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 8.dp),
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        parentButton()
-        details(Modifier.weight(1f))
-        actions()
+        Column(Modifier.weight(1f).padding(end = 4.dp)) {
+            val source = if (local && path.size > 1) remember(subtitle, path) {
+                path.dropLast(1).joinToString(" / ", prefix = "$subtitle / ") { it.name }
+            } else subtitle
+            Text(source, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                overflow = if (local) TextOverflow.StartEllipsis else TextOverflow.Ellipsis)
+            if (!selecting) {
+                val lines = if (!local && (width - 124.dp) / LocalDensity.current.fontScale < 164.dp) 2 else 1
+                Text(details, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                    minLines = lines, maxLines = lines, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (selecting) {
+            if (!showRowIcons) IconButton(selectPage, enabled = !busy) {
+                Icon(painterResource(R.drawable.ic_select_all), selectLabel)
+            } else TextButton(selectPage, enabled = !busy, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text(selectLabel)
+            }
+        } else addAction()
+        if (browsable) IconButton(showDisplay, modifier = Modifier.semantics {
+            stateDescription = tr(R.string.title_and_subtitle, display.summary, orderLabel)
+        }) {
+            Icon(painterResource(if (display.grid) R.drawable.ic_view_grid else R.drawable.ic_view_list), tr(R.string.view_sort))
+        }
+    }
+    if (location && !loading && !transferring) TaskListSheet(tr(R.string.path), { location = false }) {
+        item {
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium)
+            Text(details, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        items(path.size) { index ->
+            val current = index == path.lastIndex
+            val action = if (index == path.lastIndex - 1) tr(R.string.parent_folder) else null
+            Row(Modifier.fillMaxWidth().then(if (current) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = action) {
+                location = false
+                up(index)
+            }).heightIn(min = 48.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(if (current) R.drawable.ic_check else R.drawable.ic_folder), null)
+                Text(path[index].name, Modifier.padding(start = 12.dp),
+                    fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal)
+            }
+        }
+    }
+    if (menu) TaskListSheet(tr(R.string.folder_actions), { menu = false }) {
+        if (compact && places != null) item {
+            SheetActionRow(R.drawable.ic_favorite, colors.primary, tr(R.string.folder_places), enabled = ready) {
+                menu = false
+                places()
+            }
+        }
+        item {
+            SheetActionRow(R.drawable.ic_refresh, colors.primary, tr(R.string.refresh), enabled = ready) {
+                menu = false
+                refresh()
+            }
+        }
+        item {
+            SheetActionRow(R.drawable.ic_close, colors.primary,
+                tr(if (local) R.string.exit_local_folder else R.string.exit_shared_folder), enabled = !transferring) {
+                menu = false
+                exit()
+            }
+        }
     }
 }
 
