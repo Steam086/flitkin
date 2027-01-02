@@ -429,6 +429,7 @@
     <string name="count_paging">分页浏览，无法确定项目总数</string>
     <string name="counting">正在读取项目数…</string>
     <string name="count_scope">仅统计本层可见的文件和文件夹</string>
+    <string name="location">位置</string>
     <string name="location_value">"位置　%1$s"</string>
     <string name="device_value">"设备　%1$s"</string>
     <string name="access_value">"权限　%1$s"</string>
@@ -499,6 +500,9 @@
     <string name="choose_offline_device">点选设备后，选择本机文件夹。离线设备也可以授权。</string>
     <string name="choose_local_folder">选择本机文件夹</string>
     <string name="loading_share_count">正在读取共享数量</string>
+    <plurals name="shared_folder_count">
+        <item quantity="other">%1$s 个共享文件夹</item>
+    </plurals>
     <plurals name="folder_count">
         <item quantity="other">%1$s 项文件夹授权</item>
     </plurals>
@@ -513,7 +517,7 @@
     <string name="expanded">已展开</string>
     <string name="collapsed">已收起</string>
     <string name="expand">展开</string>
-    <string name="refresh_shared">刷新共享文件夹</string>
+    <string name="refresh_shared">刷新对方的共享</string>
     <string name="refresh_shared_hint">重新读取对方共享给我的文件夹</string>
     <string name="enable_to_browse">开启 FlitKin 后才能浏览。</string>
     <string name="enable_bridge">开启 FlitKin</string>
@@ -526,7 +530,7 @@
     <string name="while_running_background">FlitKin 运行期间（含后台）</string>
     <string name="foreground_only">仅前台</string>
     <string name="local_access">本机授权</string>
-    <string name="shared_by_me">管理本机共享</string>
+    <string name="shared_by_me">共享给此设备</string>
     <string name="shared_by_me_hint">指定对方能访问的本机文件夹</string>
     <string name="add">添加</string>
     <string name="change_availability">更改开放方式</string>
@@ -571,6 +575,7 @@
     <string name="stream">串流</string>
 
     <string name="read_only">只读</string>
+    <string name="can_add">可添加</string>
     <string name="allow_add">允许添加</string>
     <string name="drop_only">仅投递</string>
     <string name="foreground_access">仅在 FlitKin 前台</string>

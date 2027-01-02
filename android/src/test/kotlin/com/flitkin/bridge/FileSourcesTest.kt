@@ -173,7 +173,7 @@ class FileSourcesTest {
         val scans = docs.scans
         rule.onNodeWithText("Notes").performTouchInput { longClick() }
         rule.onNodeWithText(tr(R.string.folder_details)).assertIsDisplayed()
-        rule.onNodeWithText(tr(R.string.location_value, Destination.storageLabel(docs.root))).assertIsDisplayed()
+        rule.onNode(hasText(tr(R.string.location)) and hasText(Destination.storageLabel(docs.root))).assertIsDisplayed()
         assertEquals(scans, docs.scans)
         rule.onNodeWithText(tr(R.string.open_folder)).performClick()
         waitFor(docs.name)
@@ -199,7 +199,7 @@ class FileSourcesTest {
             val bounds = action.performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             assertTrue("$language $bounds", bounds.width >= 48 && bounds.right <= 320 && bounds.bottom <= 640 - 104)
             rule.onNodeWithText(docs.name).performTouchInput { longClick() }
-            rule.onNodeWithText(tr(R.string.location_value, Destination.storageLabel(docs.root) + "/Notes"))
+            rule.onNode(hasText(tr(R.string.location)) and hasText(Destination.storageLabel(docs.root) + "/Notes"))
                 .performScrollTo().assertIsDisplayed()
             rule.onNodeWithContentDescription(tr(R.string.close)).performClick()
         }

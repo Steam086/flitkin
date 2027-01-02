@@ -89,7 +89,7 @@ internal fun SharedFavorites(rows: List<SharedFavorite>, pending: Int, reservedH
                 if (directRemove) {
                     IconButton({ remove(item) }, enabled = target == null,
                         colors = IconButtonDefaults.iconButtonColors(disabledContentColor = LocalContentColor.current)) {
-                        Icon(painterResource(R.drawable.ic_close), tr(R.string.remove_named, name))
+                        Icon(painterResource(R.drawable.ic_unfavorite), tr(R.string.remove_named, name))
                     }
                 } else {
                     IconButton({ info = true }, modifier = Modifier.size(48.dp), enabled = target == null) {
@@ -101,8 +101,8 @@ internal fun SharedFavorites(rows: List<SharedFavorite>, pending: Int, reservedH
             if (info) EntryDetails(SearchName(place.parent, name, place.directory, place.size, place.modified), detail,
                 tr(if (place.directory) R.string.open_folder else R.string.open_file), { info = false }, ::request) {
                 HorizontalDivider(color = colors.outlineVariant)
-                SheetActionRow(R.drawable.ic_close, colors.error, tr(R.string.remove_folder_favorite),
-                    tr(R.string.keep_files), enabled = target == null) {
+                SheetActionRow(R.drawable.ic_unfavorite, colors.onSurfaceVariant, tr(R.string.remove_folder_favorite),
+                    tr(R.string.remove_keeps_files), enabled = target == null) {
                     info = false
                     remove(item)
                 }
@@ -111,7 +111,7 @@ internal fun SharedFavorites(rows: List<SharedFavorite>, pending: Int, reservedH
     }
     FolderGroupTitle(tr(R.string.folder_favorites), rows.size, expanded, Modifier.fillMaxWidth(),
         icon = R.drawable.ic_favorite, iconTint = colors.tertiary, toggle = toggle)
-    if (expanded) {
+    FolderFold(expanded) {
         val showFooter = rows.size > 3
         val pendingFooter = !showFooter && rows.size + pending > 3
         val footerReserved = if (showFooter || pendingFooter) favoriteFooterHeight + DividerDefaults.Thickness else 0.dp
@@ -119,7 +119,7 @@ internal fun SharedFavorites(rows: List<SharedFavorite>, pending: Int, reservedH
         val rowsHeight = (bodyHeight - footerReserved).coerceAtLeast(0.dp)
         val slots = (rowsHeight / 64.dp).roundToInt().coerceAtMost(3)
         val placeholders = (slots - rows.size).coerceIn(0, pending)
-        val cardPadding = PaddingValues(start = folderRowIndent, end = 4.dp)
+        val cardPadding = PaddingValues(start = folderRowIndent)
         if (rows.isNotEmpty() || placeholders > 0) Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.heightIn(min = bodyHeight)) {
                 rows.take(3).forEachIndexed { index, item ->

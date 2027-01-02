@@ -18,9 +18,9 @@ internal fun EntryDetails(row: SearchName, location: String, action: String, dis
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(row.name, style = MaterialTheme.typography.titleMedium)
-                Text(tr(R.string.location_value, location))
-                if (!row.directory) Text(formatSize(row.size))
-                if (row.modified > 0) Text(tr(R.string.modified_value, DisplayDate.MODIFIED_TIME.format(row.modified)))
+                DeviceFact(tr(R.string.location), location)
+                if (!row.directory) DeviceFact(tr(R.string.size), formatSize(row.size))
+                if (row.modified > 0) DeviceFact(tr(R.string.modified), DisplayDate.MODIFIED_TIME.format(row.modified))
                 Button({ dismiss(); open() }, Modifier.fillMaxWidth()) { Text(action) }
                 extra?.invoke()
             }
