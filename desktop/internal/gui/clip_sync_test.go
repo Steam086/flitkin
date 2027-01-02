@@ -389,13 +389,12 @@ func TestSyncOfferDetailsAndActionsFit(t *testing.T) {
 			}
 			copyBtn, _ := v.Access(i18n.Text("sync.copy"))
 			push, _ := v.Access(i18n.Text("sync.push"))
-			for _, direct := range []bool{true, false} {
-				p.ClipNoticeDirect, p.ClipNoticeImage = direct, !direct
+			for _, offer := range []struct{ mode, kind string }{
+				{"sync.directCopy", "kind.text"}, {"sync.directCopy", "kind.image"}, {"sync.sharedCopy", "kind.image"},
+			} {
+				p.ClipNoticeDirect, p.ClipNoticeImage = offer.mode == "sync.directCopy", offer.kind == "kind.image"
 				p.ClipNoticeSize = 999900
-				summary = i18n.Text("sync.sharedCopy", i18n.Text("kind.image"), "999.9 KB")
-				if direct {
-					summary = i18n.Text("sync.directCopy", i18n.Text("kind.text"), "999.9 KB")
-				}
+				summary = i18n.Text(offer.mode, i18n.Text(offer.kind), "999.9 KB")
 				v.Frame()
 				detail, ok := v.Find(summary)
 				count, found := v.Find(i18n.Text("clipboard.count", 4))

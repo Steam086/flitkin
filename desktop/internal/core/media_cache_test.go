@@ -7,9 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 
 	"flitkin/internal/api"
 )
+
+func TestMediaCacheWithinOneClockTick(t *testing.T) {
+	synctest.Test(t, TestMediaCacheRebindsAndRechecksEachItem)
+}
 
 func TestMediaCacheRebindsAndRechecksEachItem(t *testing.T) {
 	e, p, _ := tailFixture(t)

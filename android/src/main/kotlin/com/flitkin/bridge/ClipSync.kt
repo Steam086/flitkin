@@ -392,7 +392,9 @@ internal class ClipSync(
     private fun handle(l: Link, f: ClipFrame) = with(ClipWire) {
         val now = now()
         l.lastInboundAt = now
-        if (verifyPending[l.pin] === l) verifyPending.remove(l.pin)
+        // A delayed response to a pre-unlock probe cannot confirm the new one.
+        val oldResponse = (f.op == MISS || f.op == REPLY) && f.id < verifyId
+        if (verifyPending[l.pin] === l && !oldResponse) verifyPending.remove(l.pin)
         val permission = grant(l.pin)
         if (f.op == STATE) {
             require(f.epoch != 0L && (l.epoch == 0L || l.epoch == f.epoch))

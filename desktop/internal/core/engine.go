@@ -68,7 +68,6 @@ type Engine struct {
 	foregroundBLE    int
 	backgroundRadio  sync.Mutex // Never wait while holding mu.
 	lanGeneration    uint64
-	lanSince         time.Time
 	lanID            string
 	ctx              context.Context
 	stop             context.CancelFunc
@@ -264,7 +263,7 @@ func (e *Engine) Snapshot() (api.Snapshot, error) {
 			}
 		}
 		if failed := c.bleLANFailedAt; !state.Online && !state.Parked && !state.Sleeping &&
-			!c.lost.IsZero() && failed.After(c.lost) && failed.After(e.lanSince) && time.Since(failed) < recoveryWindow &&
+			!c.lost.IsZero() && failed.After(c.lost) && time.Since(failed) < recoveryWindow &&
 			(state.LANIssue == "" || state.LANIssue == i18n.Wire("phone.lan")) {
 			state.LANIssue = i18n.Wire("phone.bleLAN")
 		}

@@ -142,9 +142,13 @@ func (s *panel) syncHeader(c *ui.Context, p device, count string) {
 	busy := s.clipBusy[p.Pin]
 	pending := p.ClipSync&12 != 0 && p.ClipNotice != ""
 	details := pending && p.ClipNoticeSize > 0
+	w, _ := c.Size()
+	pullShape, copyShape, pushShape := downloadIcon, copyIcon, sendIcon
+	if w < sidebarAt && p.ClipSync&12 != 0 && p.ClipSync&32 != 0 {
+		pullShape, copyShape, pushShape = nil, nil, nil
+	}
 	heading := func() {
 		title := i18n.Text("sync.title")
-		w, _ := c.Size()
 		switch {
 		case details && count != "" && p.ClipSync&32 != 0 && w < composerIconsAt:
 			ui.Icon(c, pasteIcon).Size(detailSize, detailSize).TextColor(c.Theme().TextMuted).Label(title).Tooltip(title)
@@ -194,9 +198,9 @@ func (s *panel) syncHeader(c *ui.Context, p device, count string) {
 			heading()
 		}
 		if p.ClipSync&12 != 0 {
-			label, shape, hint := i18n.Text("sync.pull"), downloadIcon, i18n.Text("sync.pullHint")
+			label, shape, hint := i18n.Text("sync.pull"), pullShape, i18n.Text("sync.pullHint")
 			if pending {
-				label, shape, hint = i18n.Text("sync.copy"), copyIcon, i18n.Text("sync.copyHint")
+				label, shape, hint = i18n.Text("sync.copy"), copyShape, i18n.Text("sync.copyHint")
 			}
 			// ClipReady describes the peer's receive grant, not its ability to share.
 			if ghost.tool(c.Key("pull:"+p.ClipNotice), shape, label, false).Height(compactHeight).PaddingX(spaceXS).Shrink(0).
@@ -207,7 +211,7 @@ func (s *panel) syncHeader(c *ui.Context, p device, count string) {
 		if p.ClipSync&32 == 0 {
 			return
 		}
-		push := ghost.tool(c.Key("push"), sendIcon, i18n.Text("sync.push"), !p.ClipReady).Height(compactHeight).PaddingX(spaceXS).Shrink(0)
+		push := ghost.tool(c.Key("push"), pushShape, i18n.Text("sync.push"), !p.ClipReady).Height(compactHeight).PaddingX(spaceXS).Shrink(0)
 		if p.ClipReady {
 			push.Disabled(busy).DimDisabled(false).Tooltip(i18n.Text("sync.shortcut"))
 		} else {

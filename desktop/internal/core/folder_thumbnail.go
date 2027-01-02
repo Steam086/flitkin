@@ -193,7 +193,7 @@ func (v folderEntry) stillShared(g folderGrant, parent folderEntry, f *os.File) 
 
 func (d *desktop) serveMedia(ctx context.Context, c net.Conn, root *os.Root, p device, g folderGrant, parent folderEntry, tail bool, ids []string, op byte, variant mediaVariant) error {
 	start := time.Now()
-	var first time.Duration
+	var first time.Time
 	var hits, lookups, busy uint64
 	defer func() {
 		m := &d.scans
@@ -205,8 +205,8 @@ func (d *desktop) serveMedia(ctx context.Context, c net.Conn, root *os.Root, p d
 		m.media.Hits += hits
 		m.media.Lookups += lookups
 		m.mediaDuration.add(uint64(elapsed))
-		if first > 0 {
-			m.mediaFirst.add(uint64(first))
+		if !first.IsZero() {
+			m.mediaFirst.add(uint64(first.Sub(start)))
 		}
 	}()
 	entries := d.thumbnailEntries(p.Pin, parent, ids)
@@ -328,7 +328,7 @@ func (d *desktop) serveMedia(ctx context.Context, c net.Conn, root *os.Root, p d
 			return nil
 		}
 		if i == 0 {
-			first = time.Since(start)
+			first = time.Now()
 		}
 	}
 	return nil

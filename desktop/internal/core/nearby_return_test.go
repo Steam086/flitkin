@@ -9,6 +9,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"flitkin/internal/api"
@@ -89,6 +90,10 @@ func TestNearbyReturnIPv6Prefixes(t *testing.T) {
 }
 
 func TestNearbyReturnFailureHint(t *testing.T) {
+	synctest.Test(t, nearbyReturnFailureHint)
+}
+
+func nearbyReturnFailureHint(t *testing.T) {
 	e, c := recoveryFixture(t)
 	pin := c.phone.Pin
 	key, err := hex.DecodeString(c.phone.Discovery)

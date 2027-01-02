@@ -112,7 +112,11 @@ func (s *nearbySession) recoverReturn(ctx context.Context, v *nearbyReturn, targ
 	defer cancel()
 	stop := context.AfterFunc(ctrl.ctx, cancel)
 	defer stop()
+	// A network change and the next probe can share a clock tick.
+	s.e.mu.Lock()
+	generation := s.e.lanGeneration
 	started := time.Now()
+	s.e.mu.Unlock()
 	conn, err := racePhone(ctx, targets, func(context.Context, func(phoneRoute)) {}, func(ctx context.Context, r route) (*channel, error) {
 		attempt := trace.Start(lanFamily(r.remote))
 		c, err := s.e.d.dialPhone(ctx, v.pin, r)
@@ -123,7 +127,8 @@ func (s *nearbySession) recoverReturn(ctx context.Context, v *nearbyReturn, targ
 		var handshake *phoneHandshakeError
 		if !errors.As(err, &handshake) {
 			s.e.mu.Lock()
-			if ctx.Err() == nil && !s.committed && s.e.phones[v.pin] == ctrl && s.e.offlinePhone(ctrl) {
+			if ctx.Err() == nil && !s.committed && generation == s.e.lanGeneration &&
+				s.e.phones[v.pin] == ctrl && s.e.offlinePhone(ctrl) {
 				ctrl.bleLANFailedAt = started
 			}
 			s.e.mu.Unlock()
